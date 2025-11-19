@@ -1,0 +1,12 @@
+cmake_minimum_required(VERSION 3.31)
+project(RegularExpressionParser C)
+
+set(CMAKE_C_STANDARD 23)
+
+add_executable(RegularExpressionParser main.c
+        convert_postfix.h
+        re_parse_string.h
+        utils.h
+        automata.h
+        re_parse_string.c
+        utils.c)
