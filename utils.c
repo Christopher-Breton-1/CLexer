@@ -13,11 +13,8 @@
 #include "utils.h"
 
 #include <stdio.h>
+#include <string.h>
 
-
-// static uint32_t unicode_code_point(char* bytes) {
-//
-// }
 
 char_array* init_char_array(const size_t n) {
     if (!mem_arena_initialized()) init_mem_arena(n*2);
@@ -31,19 +28,6 @@ char_array* init_char_array(const size_t n) {
     return output;
 }
 
-// nullptr_t free_char_array(char_array* input) {
-//     free(input->items);
-//     free(input);
-//     return nullptr;
-// }
-//
-// int expand_array(char_array* arr, const size_t new_cap) {
-//     unsigned char* new_arr = realloc(arr->items, new_cap);
-//     if (!new_arr) return -1;
-//     arr->items = new_arr;
-//     arr->capacity = new_cap;
-//     return 0;
-// }
 
 int push_byte(const unsigned char byte, char_array* byte_array) {
     // if (byte_array->length == byte_array->capacity) {
@@ -82,16 +66,8 @@ void destroy_arena() {
 }
 
 void* arena_alloc(const uint32_t size) {
-    if (mem.allocated + size > mem.size) {
-        const size_t new_size = mem.size < size? size*2 : mem.size*2;
-        void* new_ptr = realloc(mem.start_ptr, new_size);
-        if (!new_ptr) return nullptr;
-        mem.next_alloc=new_ptr+mem.allocated;
-        mem.start_ptr = new_ptr;
-        mem.size = new_size;
-        printf("expanding");
-    }
-
+    // printf("\ncurrent mem size: %zu\ncurrently allocated: %zu\nrequested: %d\n\n", mem.size, mem.allocated, size);
+    assert(mem.allocated + size <= mem.size);
     void* ret = mem.next_alloc;
     mem.next_alloc = mem.next_alloc+size;
     mem.allocated += size;
@@ -102,4 +78,20 @@ void* arena_alloc(const uint32_t size) {
 void arena_reset() {
     mem.next_alloc = mem.start_ptr;
     mem.allocated = 0;
+}
+
+void arena_reset_next(const size_t n) {
+    assert((int64_t)mem.allocated - (int64_t)n >= 0);
+    mem.next_alloc -= n;
+    mem.allocated -= n;
+}
+
+void* arena_shift_back(const uint8_t* startptr, const size_t size) {
+    assert(startptr+size <= mem.start_ptr + mem.allocated);
+    assert(startptr >= mem.start_ptr);
+    mem.allocated = size;
+    mem.next_alloc = mem.start_ptr + size;
+    if (size != 0)
+        memmove(mem.start_ptr, startptr, size);
+    return mem.start_ptr;
 }

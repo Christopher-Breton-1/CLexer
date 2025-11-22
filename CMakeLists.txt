@@ -9,4 +9,8 @@ add_executable(RegularExpressionParser main.c
         utils.h
         automata.h
         re_parse_string.c
-        utils.c)
+        utils.c
+        errors.h
+        automata.c
+        regex.h
+        regex.c)

@@ -6,7 +6,7 @@
 #define CONVERT_POSTFIX_H
 
 #include <stdlib.h>
-
+#include <stdio.h>
 #include "utils.h"
 
 
@@ -43,6 +43,7 @@ static unsigned char* stack_top(const char_array* stack) {
 
 static int precedence(const unsigned char op) {
     switch (op) {
+        case RE_OP_ANY_EXCEPT:
         case RE_OP_PLUS:
         case RE_OP_KLEENE_STAR:
         case RE_OP_OPTIONAL:
@@ -54,7 +55,6 @@ static int precedence(const unsigned char op) {
         case RE_OP_RANGE:
             return 1;
 
-        case RE_OP_ANY_EXCEPT:
         case RE_OP_UNION:
             return 0;
 
@@ -65,17 +65,16 @@ static int precedence(const unsigned char op) {
 
 static int make_postfix(const char_array* input, char_array* queue) {
     // shunting yard
-    ASCII_CHAR* mem_chunk = arena_alloc(2*input->length*sizeof(ASCII_CHAR));
+    ASCII_CHAR* mem_chunk = arena_alloc(input->length*sizeof(ASCII_CHAR));
     if (!mem_chunk) return -1;
 
     queue->length = 0;
     queue->capacity = input->length;
-    queue->items = mem_chunk;
 
     char_array stack;
     stack.length = 0;
     stack.capacity = input->length;
-    stack.items = &mem_chunk[input->length];
+    stack.items = mem_chunk;
 
 
     int paren_count = 0;
@@ -93,7 +92,6 @@ static int make_postfix(const char_array* input, char_array* queue) {
                     --paren_count;
                     if (paren_count < 0) {
                         printf("FUCK (rparen paren count less than 0)\n"); 
-                        //free(mem_chunk);
                         queue->items   = nullptr;
                         queue->length  = 0;
                         queue->capacity = 0;
@@ -110,7 +108,6 @@ static int make_postfix(const char_array* input, char_array* queue) {
                     }
                     if (paren_unmatched) {
                         printf("FUCK (rparen paren unmatched)\n"); 
-                        //free(mem_chunk);
                         queue->items   = nullptr;
                         queue->length  = 0;
                         queue->capacity = 0;
@@ -125,7 +122,6 @@ static int make_postfix(const char_array* input, char_array* queue) {
                     --bracket_count;
                     if (bracket_count < 0) {
                         printf("FUCK (rbracket bracket count less than 0)\n");
-                        //free(mem_chunk);
                         queue->items   = nullptr;
                         queue->length  = 0;
                         queue->capacity = 0;
@@ -143,7 +139,6 @@ static int make_postfix(const char_array* input, char_array* queue) {
                     }
                     if (bracket_unmatched) {
                         printf("FUCK (rbracket bracket unmatched)\n");
-                        //free(mem_chunk);
                         queue->items   = nullptr;
                         queue->length  = 0;
                         queue->capacity = 0;
@@ -151,7 +146,6 @@ static int make_postfix(const char_array* input, char_array* queue) {
                     }
                     break;
                 case RE_OP_CONCAT:
-                case RE_OP_ANY_EXCEPT:
                 case RE_OP_RANGE:
                 case RE_OP_UNION:
 
@@ -175,7 +169,6 @@ static int make_postfix(const char_array* input, char_array* queue) {
     while (stack.length > 0) {
         const unsigned char op = stack_pop(&stack);
         if (op == RE_OP_LPAREN || op == RE_OP_LBRACKET) {
-            //free(mem_chunk);
             queue->items   = nullptr;
             queue->length  = 0;
             queue->capacity = 0;
@@ -183,7 +176,7 @@ static int make_postfix(const char_array* input, char_array* queue) {
         }
         enqueue(op, queue);
     }
-
+    arena_reset_next(stack.capacity+input->capacity);
     return 0;
 }
 

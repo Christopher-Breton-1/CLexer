@@ -17,16 +17,16 @@ enum RegexOperator {
     RE_OP_LBRACKET,                           // [                      0x83
 
     RE_OP_UNION,                              // |                      0x84
-    RE_OP_ANY,                                // . // any character     0x86
-    RE_OP_RANGE,                               // -                      0x87
-    RE_OP_ANY_EXCEPT,                        // !                      0x88
-    RE_OP_CONCAT,                             // Concatenation          0x89
+    RE_OP_ANY,                                // . // any character     0x85
+    RE_OP_RANGE,                               // -                      0x86
+    RE_OP_ANY_EXCEPT,                        // !                      0x87
+    RE_OP_CONCAT,                             // Concatenation          0x88
 
-    RE_OP_KLEENE_STAR,                        // *                      0x8A
-    RE_OP_PLUS,                               // +                      0x8B
-    RE_OP_OPTIONAL,                           // ?                      0x8C
-    RE_OP_RPAREN,                             // )                      0x8D
-    RE_OP_RBRACKET,                           // ]                      0x8E
+    RE_OP_KLEENE_STAR,                        // *                      0x89
+    RE_OP_PLUS,                               // +                      0x8A
+    RE_OP_OPTIONAL,                           // ?                      0x8B
+    RE_OP_RPAREN,                             // )                      0x8C
+    RE_OP_RBRACKET,                           // ]                      0x8D
     RE_OP_LAST = RE_OP_RBRACKET
 };
 
@@ -38,6 +38,20 @@ typedef struct {
     unsigned char* items;
 } char_array;
 
+static constexpr unsigned char OP_CHAR_BASE_MAP[256] = {
+    ['*']  = RE_OP_KLEENE_STAR,
+    ['+']  = RE_OP_PLUS,
+    ['?']  = RE_OP_OPTIONAL,
+    ['|']  = RE_OP_UNION,
+    ['(']  = RE_OP_LPAREN,
+    [')']  = RE_OP_RPAREN,
+    ['.']  = RE_OP_ANY,
+    ['[']  = RE_OP_LBRACKET,
+    [']']  = RE_OP_RBRACKET,
+    ['-']  = RE_OP_RANGE,
+    ['!']  = RE_OP_ANY_EXCEPT,
+    ['\\'] = RE_OP_ESCAPE,
+};
 
 static constexpr uint8_t utf8_len_table[256] = {
     // 0x00–0x7F: ASCII (1 byte)
@@ -73,18 +87,22 @@ typedef struct {
     bool initialized;
     size_t size;
     size_t allocated;
-    void* start_ptr;
-    void* next_alloc;
+    uint8_t* start_ptr;
+    uint8_t* next_alloc;
 } arena;
 
 bool mem_arena_initialized();
 
-int init_mem_arena(const uint32_t size);
+int init_mem_arena(uint32_t size);
 
 void destroy_arena();
 
-void* arena_alloc(const uint32_t size);
+void* arena_alloc(uint32_t size);
 
 void arena_reset();
+
+void arena_reset_next(size_t n);
+
+void* arena_shift_back(const uint8_t* startptr, size_t size);
 
 #endif //OPERATOR_ENUM_H
