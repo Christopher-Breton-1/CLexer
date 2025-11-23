@@ -15,18 +15,36 @@ int main(void) {
     // const char *input = "&& |\\|\\||[=+\\-/*%]"; // boolean/logical/relational operators
     // const char *input = "[ \t\r\f\n]+"; // whitespace
     // const char *input = "([a-zA-Z]+[a-zA-Z0-9]*)"; // id - LIMITED to ascii
-    const char *input = "![abc]+";
+
+    const char *input = "(a|b)+c[0-9]+(x|y)?z(![j])*"; //what? figure out why nfa simulate is not ok. Check postfix
         // "(😊 (a|b|c)* (é[α\\-ωA-z]!δ (q+r?) *|û) (~!x (y|z) +) ?)";
          // "((a[b-d]+c)*|¬(t!u)[0-9]+(±|=)*)(foo|bar|baz)*";
            // "([a-zA-Z]![A-z0-9😊]+)?(((x*y+z?)![w])+h(i(j(k?))))+|";
 
-    if (re_match(input, "ekkekekekek")) {
+    // const char *input = "[pqwr0-9]a+![a]"; //what? figure out why nfa simulate is not ok. Check postfix
+    // const ASCII_CHAR* input_str = "abababababab";
+    const ASCII_CHAR* input_str = "abababababbababac2039587342z1098uwooiucaé..éaowify";
+
+    if (re_match(input, input_str)) {
         printf("\nsuccess");
     } else {
         printf("\nno match");
     }
-     // exit(0);
-     constexpr size_t N = 500'000;
+
+    // exit(0);
+    DFA dfa;
+    re_compile(input, &dfa);
+
+
+
+    if (re_match_compiled(&dfa, input_str)) {
+        printf("\nsuccess");
+    } else {
+        printf("\nno match");
+    }
+
+    // exit(0);
+     constexpr size_t N = 1'000'000;
      // constexpr size_t N = 800'000'000;
      // constexpr uint64_t N = 48'000'000'000;
 
@@ -36,7 +54,8 @@ int main(void) {
      volatile bool result;
      for (uint64_t i = 0; i < N; i++) {
          // re_match(input, "123_456_789");
-         result = re_match(input, "123_456_789");
+         // result = re_match(input, "123_456_789");
+         result = re_match_compiled(&dfa, input_str);
      }
 
 

@@ -5,8 +5,19 @@
 #ifndef REGEX_H
 #define REGEX_H
 
+#ifdef _WIN32
+#define API __declspec(dllexport)
+#else
+#define API
+#endif
+#include "automata.h"
 
+bool re_match_bytes(const char* re_bytes, size_t n_bytes, const char* input);
 
-bool re_match(const char* re_string, const char* input);
+API bool re_match(const char* re_string, const char* input); // remove API if not making shared object library...
+
+API int re_compile(const char* re_string, DFA* output_dfa);
+
+API bool re_match_compiled(const DFA* dfa, const ASCII_CHAR* input);
 
 #endif //REGEX_H

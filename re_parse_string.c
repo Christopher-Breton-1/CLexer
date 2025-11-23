@@ -173,7 +173,7 @@ int parse_re_string(const char* input_string, char_array* parsed_output) {
         }
         if (i < input_size-1 &&
             (utf_8_bytes > 1 || op_char == 0x00 || op_char == RE_OP_ANY || op_char >= RE_OP_KLEENE_STAR)
-            && (utf8_lookahead_bytes > 1 || op_char_lookahead == RE_OP_ANY || op_char_lookahead <= RE_OP_LBRACKET)
+            && (utf8_lookahead_bytes > 1 || op_char_lookahead == RE_OP_ANY || op_char_lookahead == RE_OP_ANY_EXCEPT || op_char_lookahead <= RE_OP_LBRACKET)
             ) {
                 push_byte(RE_OP_CONCAT, &parsed);
 

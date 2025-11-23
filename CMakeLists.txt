@@ -14,3 +14,18 @@ add_executable(RegularExpressionParser main.c
         automata.c
         regex.h
         regex.c)
+
+# below for making shared object
+add_library(regex SHARED
+        regex.c
+        automata.c
+        re_parse_string.c
+        convert_postfix.h
+        utils.c
+)
+
+target_include_directories(regex PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(RegularExpressionParser PRIVATE regex)

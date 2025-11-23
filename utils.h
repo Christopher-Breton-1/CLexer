@@ -105,4 +105,20 @@ void arena_reset_next(size_t n);
 
 void* arena_shift_back(const uint8_t* startptr, size_t size);
 
+typedef struct {
+    uint64_t* hashes;
+    uint32_t* indices;
+    size_t size;       // must be power of 2
+    size_t count;      // number of entries
+} HASH_TABLE;
+
+uint64_t hash_bitset(const uint32_t* bitset, const size_t n_words);
+
+int hash_table_init(HASH_TABLE* table, size_t initial_size);
+
+void hash_table_free(HASH_TABLE* table);
+
+// Returns existing index if found, -1 if inserted as new
+int32_t hash_table_lookup_or_insert(HASH_TABLE* table, uint64_t hash, uint32_t new_idx);
+
 #endif //OPERATOR_ENUM_H
