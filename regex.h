@@ -20,4 +20,7 @@ API int re_compile(const char* re_string, DFA* output_dfa);
 
 API bool re_match_compiled(const DFA* dfa, const ASCII_CHAR* input);
 
+
+int re_compile_nfa(const char* re_string, NFA* output_nfa);
+bool re_match_compiled_nfa(const NFA* nfa, const ASCII_CHAR* input);
 #endif //REGEX_H

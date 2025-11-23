@@ -91,6 +91,21 @@ bool re_match(const char* re_string, const char* input) {
     return output;
 }
 
+int re_compile_nfa(const char* re_string, NFA* output_nfa) {
+    char_array postfix;
+    size_t re_string_size = strlen(re_string);
+    if (!re_string_size) re_string_size = 1;
+    if (!mem_arena_initialized()) init_mem_arena(re_string_size*1024); // kind of arbitrary at the moment
+    const int err = parse_re_string(re_string, &postfix);
+    if (err) return -1;
+
+    postfix_to_nfa(&postfix, output_nfa);
+    return 0;
+}
+
+bool re_match_compiled_nfa(const NFA* nfa, const ASCII_CHAR* input) {
+    return nfa_simulate(nfa, input);
+}
 
 int re_compile(const char* re_string, DFA* output_dfa) {
     char_array postfix;

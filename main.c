@@ -35,7 +35,8 @@ int main(void) {
     DFA dfa;
     re_compile(input, &dfa);
 
-
+    // NFA nfa;
+    // re_compile_nfa(input, &nfa);
 
     if (re_match_compiled(&dfa, input_str)) {
         printf("\nsuccess");
