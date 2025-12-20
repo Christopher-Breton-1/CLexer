@@ -17,15 +17,15 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
     output_nfa->n_states = 0;
     output_nfa->n_transitions = 0;
     NFA_FRAGMENT* frag_stack = arena_alloc(postfix->length*sizeof(NFA_FRAGMENT));
-    uint32_t current_frag_idx = 0;
+    uint16_t current_frag_idx = 0;
 
     if (!frag_stack) return -1;
 
     STATE* states = arena_alloc(2*postfix->length*sizeof(STATE));
     TRANSITION* transitions = arena_alloc(2*postfix->length*sizeof(TRANSITION));
 
-    uint32_t current_state_idx = 0;
-    uint32_t current_transition_idx = 0;
+    uint16_t current_state_idx = 0;
+    uint16_t current_transition_idx = 0;
 
     ASCII_CHAR range_start; //todo change to code point in the future
     ASCII_CHAR range_end;   //todo change to code point in the futureASCII_CHAR range_start; //todo change to code point in the future
@@ -417,19 +417,64 @@ bool nfa_match(const NFA* nfa, const TRANSITION* transition, const ASCII_CHAR* b
 }
 
 
+// uint16_t get_uint16_idx_from_32bit_bitset
+
 // TODO
-void epsilon_closure(const uint32_t MAX_STATES, const STATE* states, uint32_t* state_set, uint32_t* n_set_states, const TRANSITION* transitions) {
-
-}
-
-// provided by claude sonnet 4.5
-void indices_to_bitset(const uint32_t* indices, uint32_t n_indices, uint32_t* bitset, size_t bitset_words) {
-    memset(bitset, 0, bitset_words * sizeof(uint32_t));
-    for (uint32_t i = 0; i < n_indices; i++) {
-        const uint32_t state = indices[i];
-        bitset[state / 32] |= (1U << (state % 32));
+/*
+ * const uint16_t MAX_STATES: the number of states in the NFA -> maximum possible number of states
+ * const STATE*: NFA state array containing the NFA'S states
+ * const TRANSITION* NFA transition array containing the NFA's transitions
+ * uint16_t* state_set: the returned state set -> the states attainable from the current state(s). Initially, it contains the current state(s) index/indices
+ * uint16_t* n_set_states: the returned number of states in the states set. Begins as the number of states in the initial state set.
+ *
+ * This function performs the epsilon closure on a set of states, returning a new set of states (indices)
+ * which represents the initial states  ∪ the states attainable through epsilon closures from the initial set of states.
+ * A bitset is used to manage the state set.
+ * TODO: change return to int for error codes.
+ */
+void epsilon_closure(const uint16_t MAX_STATES, const STATE* states, const TRANSITION* transitions, uint16_t* state_set, uint16_t* n_set_states) {
+    // int ret = 0;
+    const uint16_t bitset_words = (MAX_STATES + 31) >> 5; // 5 for 32 bit. Increase or decrease accordingly...
+    uint32_t* bitset_scratch = calloc(bitset_words, sizeof(uint32_t));
+    if (!bitset_scratch) {
+        //ret = -1;
+        goto EPSILON_CLOSURE_END;
     }
+
+    // Go through the states set and add states to the set that are attainable through an epsilon transition
+    for (uint16_t i = 0; i < *n_set_states; ++i) {
+        const uint16_t current_state_idx = state_set[i];
+        assert(current_state_idx < MAX_STATES);
+
+        // Add state to bitset
+        const uint16_t bitset_idx = current_state_idx >> 5; // 2**5 = 32 for 32 bit bitset. Equivalent to whole division of idx by 32.
+        const uint8_t bitset_pos = current_state_idx & 31; // for 32 bit bitset. Equivalent to idx % 32
+        bitset_scratch[bitset_idx] |= 1u << bitset_pos; // set idx bit to 1
+
+        // Find the current state's epsilon transitions, if any, and add the next states to the state set if not in the bitset.
+        for (uint16_t j = 0; j < states[current_state_idx].n_transitions; ++j) {
+            const uint16_t transition_idx = states[current_state_idx].transitions_start + j;
+            if (transitions[transition_idx].type == EPSILON) {
+                // check if the next transition is in the bitset. If not, add to state set and the bitset
+                if (!(bitset_scratch[transitions[transition_idx].next >> 5] & (1u << (transitions[transition_idx].next & 31)))) {
+                    // Add to bitset
+                    bitset_scratch[transitions[transition_idx].next >> 5] |= (1u << (transitions[transition_idx].next & 31));
+                    // Add to states set and increment n_set_states
+                    state_set[(*n_set_states)++] = transitions[transition_idx].next;
+                    if (*n_set_states >= MAX_STATES) {
+                        // ret = -1
+                        break;
+                    };
+                }
+            }
+        }
+    }
+
+    EPSILON_CLOSURE_END:
+    free(bitset_scratch);
+    // return ret;
 }
+
 
 typedef enum {
     START,
@@ -439,13 +484,13 @@ typedef enum {
 typedef struct {
     uint16_t val;
     LIMIT limit;
-    uint32_t dest;
+    uint16_t dest;
 } transition_tuple;
 
 typedef struct {
     uint16_t hi;
     uint16_t lo;
-    uint32_t* dest_bitset;
+    uint16_t* dest_bitset;
 } transition_intermediary;
 
 int cmp(const void* a, const void* b) {
@@ -453,27 +498,28 @@ int cmp(const void* a, const void* b) {
     return diff;
 }
 
+// TODO: revise, make from scratch again if necessary
 void get_dfa_transitions(
-    const uint32_t* from_state_indices,
-    const uint32_t n_states,
+    const uint16_t* from_state_indices,
+    const uint16_t n_states,
     const STATE* all_nfa_states,
-    const uint32_t MAX_STATES,
+    const uint16_t MAX_STATES,
     const TRANSITION* in_transitions,
-    uint32_t* bitset_scratch,
+    uint16_t* bitset_scratch,
     const size_t bitset_words,
     transition_intermediary* out_transitions,
-    uint32_t* n_out
+    uint16_t* n_out
 ){
     transition_tuple* scratch = malloc(MAX_STATES*sizeof(transition_tuple)*2);
     if (!scratch) return; //blow up TODO return error code
 
     *n_out = 0;
 
-    uint32_t n_transitions = 0;
-    for (uint32_t i = 0; i < n_states; ++i) {
-        const uint32_t state_idx = from_state_indices[i];
+    uint16_t n_transitions = 0;
+    for (uint16_t i = 0; i < n_states; ++i) {
+        const uint16_t state_idx = from_state_indices[i];
         for (uint8_t j = 0; j < all_nfa_states[state_idx].n_transitions; ++j) {
-            const uint32_t t_idx = all_nfa_states[state_idx].transitions_start+j;
+            const uint16_t t_idx = all_nfa_states[state_idx].transitions_start+j;
             const TRANSITION* t = &in_transitions[t_idx];
             transition_tuple start;
             transition_tuple end;
@@ -515,64 +561,15 @@ void get_dfa_transitions(
 
     qsort(scratch, n_transitions, sizeof(transition_tuple), &cmp);
 
-    memset(bitset_scratch, 0, bitset_words * sizeof(uint32_t));
+    memset(bitset_scratch, 0, bitset_words * sizeof(uint16_t));
 
 
     free(scratch);
 }
 
-// int nfa_to_dfa(NFA* nfas, const size_t n_nfas, int16_t* token_ids, DFA* output_dfa) {
-//     NFA nfa;
-//     // if (n_nfas > 1) combine_nfas(nfas, &nfa); else nfa = nfas[0]; //TODO implement later
-//     nfa = nfas[0];
-//
-//     const size_t bitset_words = (nfa.n_states + 31) / 32;
-//
-//     void* mem = malloc(
-//         4*nfa.n_states*sizeof(STATE) + // for the dfa states
-//         4*nfa.n_transitions*sizeof(TRANSITION) + // for the dfa transitions
-//         sizeof(uint32_t)*nfa.n_states + // for epsilon closure set
-//         sizeof(uint32_t) * bitset_words  +   // bitset scratch dfa
-//         sizeof(uint32_t) * bitset_words     // bitset scratch e_transitions
-//         );
-//     if (!mem) return -1;
-//
-//     auto dfa_states = (STATE*)mem;
-//     uint32_t n_states = 0;
-//
-//     auto dfa_transitions = (TRANSITION*)(dfa_states + 4*nfa.n_states);
-//     uint32_t n_transitions = 0;
-//
-//     auto closure_scratch = (uint32_t*)(dfa_transitions + 4*nfa.n_transitions);
-//     closure_scratch[0] = nfa.nfa.start;
-//     uint32_t n_closure = 1;
-//
-//     auto bitset = closure_scratch + nfa.n_states;
-//     memset(bitset, 0, bitset_words * sizeof(uint32_t));
-//
-//     auto et_bitset = bitset + bitset_words;
-//
-//     HASH_TABLE table;
-//     hash_table_init(&table, 4* nfa.n_states * 2);
-//
-//     epsilon_closure(nfa.n_states, nfa.states, closure_scratch, &n_closure, nfa.transitions);
-//     for (size_t i = 0;; ++i) {
-//
-//
-//
-//         // what is the exit condition? size of table is the same as before?
-//     }
-//
-//
-//     // powerset
-//     STATE initial;
-//
-//     hash_table_free(&table);
-//     // copy states and transitions into new malloc'd memory that will need to be freed by caller (not ideal).
-//     //...
-//     free(mem);
-//     return 0;
-// }
+int nfa_to_dfa(NFA* nfas, const size_t n_nfas, int16_t* token_ids, DFA* output_dfa) {
+
+}
 
 
 void dfa_minimize(){}
@@ -581,33 +578,33 @@ void save_to_disk(){} //save minimized dfa to disk
 void load_from_disk(){} //load minimized dfa from disk
 
 
-// bool dfa_match(const DFA* dfa, const TRANSITION* transition, const ASCII_CHAR* byte) {
-//     switch (transition->type) {
-//         case ANY:
-//             return true;
-//         case RANGE:
-//             return *byte >= transition->lo && *byte <= transition->hi;
-//         case CHAR:
-//             return transition->ch == *byte;
-//         default:
-//             return false;
-//     }
-// }
+bool dfa_match(const TRANSITION* transition, const ASCII_CHAR* byte) {
+    switch (transition->type) {
+        case ANY:
+            return true;
+        case RANGE:
+            return *byte >= transition->min && *byte <= transition->max;
+        case CHAR:
+            return transition->min == *byte;
+        default:
+            return false;
+    }
+}
 
 bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input) {
-    uint32_t* mem_ptr = malloc(nfa->n_states*sizeof(uint32_t)*2);
+    uint16_t* mem_ptr = malloc(nfa->n_states*sizeof(uint16_t)*2); // TODO why multiplied by 2? should not exceed n_states ever?
     if (!mem_ptr) return false; // ehhhhhh TODO make better use less malloc if possible.
-    uint32_t* current_states = mem_ptr;
-    uint32_t* next_states = current_states + nfa->n_states;
+    uint16_t* current_states = mem_ptr;
+    uint16_t* next_states = current_states + nfa->n_states;
 
     current_states[0] = nfa->nfa.start;
-    uint32_t states_set_idx = 1;
+    uint16_t states_set_idx = 1;
 
     const size_t input_len = strlen((char*)input);
     for (size_t char_idx = 0; char_idx < input_len; ++char_idx) {
-        uint32_t next_idx = 0;
-        epsilon_closure(nfa->n_states, nfa->states, current_states,  &states_set_idx, nfa->transitions);
-        for (uint32_t j = 0; j < states_set_idx; ++j) {
+        uint16_t next_idx = 0;
+        epsilon_closure(nfa->n_states, nfa->states, nfa->transitions, current_states,  &states_set_idx);
+        for (uint16_t j = 0; j < states_set_idx; ++j) {
             for (uint8_t k = 0; k < nfa->states[current_states[j]].n_transitions; ++k) {
                 if (nfa_match(nfa, &nfa->transitions[nfa->states[current_states[j]].transitions_start+k], &input[char_idx]))
                     next_states[next_idx++] = nfa->transitions[nfa->states[current_states[j]].transitions_start+k].next;
@@ -617,14 +614,14 @@ bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input) {
                 goto ABORT;
             }
 
-            uint32_t* tmp = current_states;
+            uint16_t* tmp = current_states;
             current_states = next_states;
             next_states = tmp;
             states_set_idx = next_idx;
     }
 
     epsilon_closure(nfa->n_states, nfa->states, current_states,  &states_set_idx, nfa->transitions);
-    for (uint32_t j = 0; j < states_set_idx; ++j) {
+    for (uint16_t j = 0; j < states_set_idx; ++j) {
         if (current_states[j] == nfa->nfa.accept) {
             free(mem_ptr);
             return true;
@@ -637,3 +634,7 @@ bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input) {
 }
 
 
+/*
+ * TODO:
+ * - 
+ */
