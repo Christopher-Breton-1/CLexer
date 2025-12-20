@@ -21,6 +21,7 @@ typedef enum {
  * Specifically for NFA ANY_EXCEPT transitions,
  * uint16_t(max << 8) | (uint_16t)min is the index of the nfa sub-fragment
  * on which to simulate the input character.
+ * currently overkill since the exception fragment array is limited to 256 so uint8_t would be sufficient and min would be enough to store the index....
  */
 typedef struct{
     TransitionType type;

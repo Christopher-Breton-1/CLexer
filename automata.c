@@ -22,7 +22,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
     if (!frag_stack) return -1;
 
     STATE* states = arena_alloc(2*postfix->length*sizeof(STATE));
-    NFA_TRANSITION* transitions = arena_alloc(2*postfix->length*sizeof(NFA_TRANSITION));
+    TRANSITION* transitions = arena_alloc(2*postfix->length*sizeof(TRANSITION));
 
     uint32_t current_state_idx = 0;
     uint32_t current_transition_idx = 0;
@@ -62,9 +62,9 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     f.accept = current_state_idx;
                     states[current_state_idx++] = accept;
 
-                    NFA_TRANSITION t;
-                    t.a = range_start;
-                    t.b = range_end;
+                    TRANSITION t;
+                    t.min = range_start;
+                    t.max = range_end;
                     t.type = RANGE;
                     t.next = current_state_idx - 1;
                     transitions[current_transition_idx++] = t;
@@ -96,24 +96,24 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
-                    NFA_TRANSITION ts1;
+                    TRANSITION ts1;
                     ts1.type = EPSILON;
                     ts1.next = A->start;
                     transitions[current_transition_idx++] = ts1;
 
-                    NFA_TRANSITION ts2;
+                    TRANSITION ts2;
                     ts2.type = EPSILON;
                     ts2.next = B->start;
                     transitions[current_transition_idx++] = ts2;
 
-                    NFA_TRANSITION tf1;
+                    TRANSITION tf1;
                     tf1.type = EPSILON;
                     tf1.next = current_state_idx;
                     states[A->accept].transitions_start = (int32_t)current_transition_idx;
                     states[A->accept].n_transitions = 1;
                     transitions[current_transition_idx++] = tf1;
 
-                    NFA_TRANSITION tf2;
+                    TRANSITION tf2;
                     tf2.type = EPSILON;
                     tf2.next = current_state_idx;
                     states[B->accept].transitions_start = (int32_t)current_transition_idx;
@@ -136,7 +136,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
 
                     // Copy existing transitions (if any) to ensure contiguity
                     uint8_t old_n = states[_frag.accept].n_transitions;
-                    NFA_TRANSITION* old_transitions = &transitions[states[_frag.accept].transitions_start];
+                    TRANSITION* old_transitions = &transitions[states[_frag.accept].transitions_start];
 
                     states[_frag.accept].transitions_start = (int32_t)current_transition_idx;
 
@@ -144,7 +144,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                         transitions[current_transition_idx++] = old_transitions[t];
                     }
 
-                    NFA_TRANSITION loop;
+                    TRANSITION loop;
                     loop.next = _frag.start;
                     loop.type = EPSILON;
                     transitions[current_transition_idx++] = loop;
@@ -155,7 +155,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     f.accept = current_state_idx;
                     states[current_state_idx++] = accept;
 
-                    NFA_TRANSITION e3;
+                    TRANSITION e3;
                     e3.next = f.accept;
                     e3.type = EPSILON;
                     transitions[current_transition_idx++] = e3;
@@ -168,12 +168,12 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
-                    NFA_TRANSITION e1;
+                    TRANSITION e1;
                     e1.next = _frag.start;
                     e1.type = EPSILON;
                     transitions[current_transition_idx++] = e1;
 
-                    NFA_TRANSITION e2;
+                    TRANSITION e2;
                     e2.next = f.accept;
                     e2.type = EPSILON;
                     transitions[current_transition_idx++] = e2;
@@ -187,7 +187,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
 
                     // Copy existing transitions (if any) to ensure contiguity
                     uint8_t old_n = states[_frag.accept].n_transitions;
-                    NFA_TRANSITION* old_transitions = &transitions[states[_frag.accept].transitions_start];
+                    TRANSITION* old_transitions = &transitions[states[_frag.accept].transitions_start];
 
                     states[_frag.accept].transitions_start = (int32_t)current_transition_idx;
 
@@ -195,7 +195,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                         transitions[current_transition_idx++] = old_transitions[t];
                     }
 
-                    NFA_TRANSITION loop;
+                    TRANSITION loop;
                     loop.next = _frag.start;
                     loop.type = EPSILON;
                     transitions[current_transition_idx++] = loop;
@@ -206,7 +206,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     f.accept = current_state_idx;
                     states[current_state_idx++] = accept;
 
-                    NFA_TRANSITION e3;
+                    TRANSITION e3;
                     e3.next = f.accept;
                     e3.type = EPSILON;
                     transitions[current_transition_idx++] = e3;
@@ -219,7 +219,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
-                    NFA_TRANSITION e1;
+                    TRANSITION e1;
                     e1.next = _frag.start;
                     e1.type = EPSILON;
                     transitions[current_transition_idx++] = e1;
@@ -237,7 +237,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
-                    NFA_TRANSITION e1;
+                    TRANSITION e1;
                     e1.next = _frag.start;
                     e1.type = EPSILON;
                     transitions[current_transition_idx++] = e1;
@@ -247,13 +247,13 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     accept.transitions_start = -1;
                     f.accept = current_state_idx;
 
-                    NFA_TRANSITION e2;
+                    TRANSITION e2;
                     e2.next = f.accept;
                     e2.type = EPSILON;
                     transitions[current_transition_idx++] = e2;
                     states[current_state_idx++] = accept;
 
-                    NFA_TRANSITION e3;
+                    TRANSITION e3;
                     e3.next = f.accept;
                     e3.type = EPSILON;
 
@@ -280,11 +280,11 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     f.accept = current_state_idx;
                     states[current_state_idx++] = accept;
 
-                    NFA_TRANSITION t;
+                    TRANSITION t;
                     t.type = ANY_EXCEPT;
                     t.next = f.accept;
-                    t.fragment_start = _frag.start;
-                    t.fragment_accept = _frag.accept;
+                    t.min = (uint8_t)(_current & 0x00ff);
+                    t.max = (uint8_t)(_current >> 8);
                     transitions[current_transition_idx++] = t;
 
                     frag_stack[current_frag_idx++] = f;
@@ -297,7 +297,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
-                    NFA_TRANSITION t;
+                    TRANSITION t;
                     t.next = current_state_idx;
                     t.type = ANY;
                     transitions[current_transition_idx++] = t;
@@ -323,13 +323,13 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     accept.transitions_start = -1;
                     f.accept = current_state_idx;
 
-                    NFA_TRANSITION t;
+                    TRANSITION t;
                     t.next = current_state_idx;
                     if (_current == RE_EMPTY) {
                         t.type = EPSILON;
                     } else {
                         t.type = CHAR;
-                        t.ch = _current;
+                        t.min = _current;
                     }
                     transitions[current_transition_idx++] = t;
 
@@ -348,9 +348,9 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                 s.transitions_start = (int32_t)current_transition_idx;
                 states[current_state_idx++] = s;
 
-                NFA_TRANSITION t;
+                TRANSITION t;
                 t.type = CHAR;
-                t.ch = postfix->items[i+j];
+                t.min = postfix->items[i+j];
                 t.next = current_state_idx;
                 transitions[current_transition_idx++] = t;
             }
@@ -384,7 +384,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
 //combine multiple nfas together through unions. Need to keep track of which is which somehow for later token emission (know which one matched) Should be simple enough by tagging the nfas.
 // void combine_nfas(NFA* nfas, NFA* output_nfa){}
 
-bool match(const NFA* nfa, const NFA_TRANSITION* transition, const ASCII_CHAR* byte) {
+bool nfa_match(const NFA* nfa, const TRANSITION* transition, const ASCII_CHAR* byte) {
     switch (transition->type) {
         case EPSILON:
             return false;
@@ -392,12 +392,15 @@ bool match(const NFA* nfa, const NFA_TRANSITION* transition, const ASCII_CHAR* b
             return true;
         case ANY_EXCEPT:
             NFA negated;
+
+            const uint16_t exception_frag_idx = (uint16_t)(transition->max << 8) | (uint16_t)transition->min;
+
             negated.n_states = nfa->n_states;
             negated.states = nfa->states;
             negated.transitions = nfa->transitions;
             negated.transitions = nfa->transitions;
-            negated.nfa.start = transition->fragment_start;
-            negated.nfa.accept = transition->fragment_accept;
+            negated.nfa.start = nfa->exception_fragments[exception_frag_idx].start;
+            negated.nfa.accept = nfa->exception_fragments[exception_frag_idx].accept;
 
             ASCII_CHAR sim_input[2];
             sim_input[0] = byte[0];
@@ -405,9 +408,9 @@ bool match(const NFA* nfa, const NFA_TRANSITION* transition, const ASCII_CHAR* b
             const bool inner_result = nfa_simulate(&negated, sim_input);
             return !inner_result;
         case RANGE:
-            return *byte >= transition->a && *byte <= transition->b;
+            return *byte >= transition->min && *byte <= transition->max;
         case CHAR:
-            return transition->ch == *byte;
+            return transition->min == *byte;
         default:
             return false;
     }
@@ -415,7 +418,7 @@ bool match(const NFA* nfa, const NFA_TRANSITION* transition, const ASCII_CHAR* b
 
 
 // TODO
-void epsilon_closure(const uint32_t MAX_STATES, const STATE* states, uint32_t* state_set, uint32_t* n_set_states, const NFA_TRANSITION* transitions) {
+void epsilon_closure(const uint32_t MAX_STATES, const STATE* states, uint32_t* state_set, uint32_t* n_set_states, const TRANSITION* transitions) {
 
 }
 
@@ -455,7 +458,7 @@ void get_dfa_transitions(
     const uint32_t n_states,
     const STATE* all_nfa_states,
     const uint32_t MAX_STATES,
-    const NFA_TRANSITION* in_transitions,
+    const TRANSITION* in_transitions,
     uint32_t* bitset_scratch,
     const size_t bitset_words,
     transition_intermediary* out_transitions,
@@ -471,25 +474,25 @@ void get_dfa_transitions(
         const uint32_t state_idx = from_state_indices[i];
         for (uint8_t j = 0; j < all_nfa_states[state_idx].n_transitions; ++j) {
             const uint32_t t_idx = all_nfa_states[state_idx].transitions_start+j;
-            const NFA_TRANSITION* t = &in_transitions[t_idx];
+            const TRANSITION* t = &in_transitions[t_idx];
             transition_tuple start;
             transition_tuple end;
             switch (t->type) {
                 case EPSILON:
                     continue;
                 case CHAR:
-                    start.val = t->ch;
+                    start.val = t->min;
                     start.dest = t->next;
                     start.limit = START;
-                    end.val = t->ch+1;
+                    end.val = t->min+1;
                     end.dest = t->next;
                     end.limit = END;
                     break;
                 case RANGE:
-                    start.val = t->a;
+                    start.val = t->min;
                     start.dest = t->next;
                     start.limit = START;
-                    end.val = t->b+1;
+                    end.val = t->max+1;
                     end.dest = t->next;
                     end.limit = END;
                     break;
@@ -527,7 +530,7 @@ void get_dfa_transitions(
 //
 //     void* mem = malloc(
 //         4*nfa.n_states*sizeof(STATE) + // for the dfa states
-//         4*nfa.n_transitions*sizeof(DFA_TRANSITION) + // for the dfa transitions
+//         4*nfa.n_transitions*sizeof(TRANSITION) + // for the dfa transitions
 //         sizeof(uint32_t)*nfa.n_states + // for epsilon closure set
 //         sizeof(uint32_t) * bitset_words  +   // bitset scratch dfa
 //         sizeof(uint32_t) * bitset_words     // bitset scratch e_transitions
@@ -537,7 +540,7 @@ void get_dfa_transitions(
 //     auto dfa_states = (STATE*)mem;
 //     uint32_t n_states = 0;
 //
-//     auto dfa_transitions = (NFA_TRANSITION*)(dfa_states + 4*nfa.n_states);
+//     auto dfa_transitions = (TRANSITION*)(dfa_states + 4*nfa.n_states);
 //     uint32_t n_transitions = 0;
 //
 //     auto closure_scratch = (uint32_t*)(dfa_transitions + 4*nfa.n_transitions);
@@ -578,7 +581,7 @@ void save_to_disk(){} //save minimized dfa to disk
 void load_from_disk(){} //load minimized dfa from disk
 
 
-// bool dfa_match(const DFA* dfa, const DFA_TRANSITION* transition, const ASCII_CHAR* byte) {
+// bool dfa_match(const DFA* dfa, const TRANSITION* transition, const ASCII_CHAR* byte) {
 //     switch (transition->type) {
 //         case ANY:
 //             return true;
@@ -606,7 +609,7 @@ bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input) {
         epsilon_closure(nfa->n_states, nfa->states, current_states,  &states_set_idx, nfa->transitions);
         for (uint32_t j = 0; j < states_set_idx; ++j) {
             for (uint8_t k = 0; k < nfa->states[current_states[j]].n_transitions; ++k) {
-                if (match(nfa, &nfa->transitions[nfa->states[current_states[j]].transitions_start+k], &input[char_idx]))
+                if (nfa_match(nfa, &nfa->transitions[nfa->states[current_states[j]].transitions_start+k], &input[char_idx]))
                     next_states[next_idx++] = nfa->transitions[nfa->states[current_states[j]].transitions_start+k].next;
             }
         }
