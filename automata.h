@@ -17,68 +17,44 @@ typedef enum {
     EPSILON,
 } TransitionType;
 
-
-typedef struct STATE STATE;
-
-typedef struct {
-
-} TRANSITION_BASE;
+/*
+ * Specifically for NFA ANY_EXCEPT transitions,
+ * uint16_t(max << 8) | (uint_16t)min is the index of the nfa sub-fragment
+ * on which to simulate the input character.
+ */
 typedef struct{
     TransitionType type;
-    union {
-        struct {  // for CHAR
-            ASCII_CHAR ch;
-        };
-        struct {  // for RANGE
-            ASCII_CHAR a;
-            ASCII_CHAR b;
-        };
-        struct {  // for ANY_EXCEPT
-            uint32_t fragment_start;
-            uint32_t fragment_accept;
-        };
-    };
-    uint32_t next;
-} NFA_TRANSITION;
+    ASCII_CHAR min;
+    ASCII_CHAR max;
+    uint16_t next;
+} TRANSITION;
 
 typedef struct STATE {
     uint8_t n_transitions;
-    int32_t transitions_start;
+    uint16_t transitions_start; //index of the start transition n the state array
 } STATE;
 
 typedef struct {
-    uint32_t start; //idx of start state
-    uint32_t accept; // idx of accept state
+    uint16_t start; //idx of start state
+    uint16_t accept; // idx of accept state
 } NFA_FRAGMENT;
 
 typedef struct {
     size_t n_states;
     size_t n_transitions;
     STATE* states;
-    NFA_TRANSITION* transitions;
+    TRANSITION* transitions;
+    uint8_t exception_frag_size; // currently limited to 256
+    NFA_FRAGMENT* exception_fragments;
     NFA_FRAGMENT nfa;
 } NFA;
-
-typedef struct {
-    TransitionType type;
-    union {
-        struct {
-            uint8_t hi;
-            uint8_t lo;
-        };
-        struct {
-            uint8_t ch;
-        };
-    };
-    uint32_t dest;  // could probably just be a uint16 tbh
-} DFA_TRANSITION;
 
 typedef struct {
     size_t n_states;
     size_t n_transitions;
     STATE* states;
-    DFA_TRANSITION* transitions;
-    uint32_t* accepting_states;
+    TRANSITION* transitions;
+    uint16_t* accepting_states;
 } DFA;
 
 
