@@ -85,6 +85,8 @@ bool re_match(const char* re_string, const char* input) {
     if (err) return false;
 
     NFA nfa;
+    nfa.exception_frag_size = 0;
+    nfa.exception_fragments = (NFA_FRAGMENT[256]){0};
     postfix_to_nfa(&postfix, &nfa);
     const bool output = nfa_simulate(&nfa, (ASCII_CHAR*)input);
     destroy_arena();
@@ -107,22 +109,22 @@ bool re_match_compiled_nfa(const NFA* nfa, const ASCII_CHAR* input) {
     return nfa_simulate(nfa, input);
 }
 
-int re_compile(const char* re_string, DFA* output_dfa) {
-    char_array postfix;
-    size_t re_string_size = strlen(re_string);
-    if (!re_string_size) re_string_size = 1;
-    if (!mem_arena_initialized()) init_mem_arena(re_string_size*1024); // kind of arbitrary at the moment
-    const int err = parse_re_string(re_string, &postfix);
-    if (err) return -1;
-
-    NFA nfa;
-    postfix_to_nfa(&postfix, &nfa);
-
-    nfa_to_dfa(&nfa, 1, nullptr, output_dfa);
-    destroy_arena();
-    return 0;
-}
-
-bool re_match_compiled(const DFA* dfa, const ASCII_CHAR* input) {
-    return dfa_simulate(dfa, input);
-}
+// int re_compile(const char* re_string, DFA* output_dfa) {
+//     char_array postfix;
+//     size_t re_string_size = strlen(re_string);
+//     if (!re_string_size) re_string_size = 1;
+//     if (!mem_arena_initialized()) init_mem_arena(re_string_size*1024); // kind of arbitrary at the moment
+//     const int err = parse_re_string(re_string, &postfix);
+//     if (err) return -1;
+//
+//     NFA nfa;
+//     postfix_to_nfa(&postfix, &nfa);
+//
+//     nfa_to_dfa(&nfa, 1, nullptr, output_dfa);
+//     destroy_arena();
+//     return 0;
+// }
+//
+// bool re_match_compiled(const DFA* dfa, const ASCII_CHAR* input) {
+//     return dfa_simulate(dfa, input);
+// }

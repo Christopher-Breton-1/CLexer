@@ -288,6 +288,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     transitions[current_transition_idx++] = t;
 
                     frag_stack[current_frag_idx++] = f;
+                    output_nfa->exception_fragments[output_nfa->exception_frag_size++] = _frag;
                     break;
                 }
                 case RE_OP_ANY: {
@@ -430,21 +431,30 @@ bool nfa_match(const NFA* nfa, const TRANSITION* transition, const ASCII_CHAR* b
  * This function performs the epsilon closure on a set of states, returning a new set of states (indices)
  * which represents the initial states  ∪ the states attainable through epsilon closures from the initial set of states.
  * A bitset is used to manage the state set.
- * TODO: change return to int for error codes.
  */
-void epsilon_closure(const uint16_t MAX_STATES, const STATE* states, const TRANSITION* transitions, uint16_t* state_set, uint16_t* n_set_states) {
-    // int ret = 0;
+int epsilon_closure(const uint16_t MAX_STATES, const STATE* states, const TRANSITION* transitions, uint16_t* state_set, uint16_t* n_set_states) {
+    assert(*n_set_states <= MAX_STATES);
+    int ret = 0;
     const uint16_t bitset_words = (MAX_STATES + 31) >> 5; // 5 for 32 bit. Increase or decrease accordingly...
     uint32_t* bitset_scratch = calloc(bitset_words, sizeof(uint32_t));
     if (!bitset_scratch) {
-        //ret = -1;
+        ret = -1;
         goto EPSILON_CLOSURE_END;
+    }
+
+    // Initialize the bitset to the initial states
+    for (uint16_t i = 0; i < *n_set_states; ++i) {
+        const uint16_t current_state_idx = state_set[i];
+        bitset_scratch[current_state_idx >> 5] |= 1u << (current_state_idx & 31); // set idx bit to 1
     }
 
     // Go through the states set and add states to the set that are attainable through an epsilon transition
     for (uint16_t i = 0; i < *n_set_states; ++i) {
         const uint16_t current_state_idx = state_set[i];
-        assert(current_state_idx < MAX_STATES);
+        //assert(current_state_idx < MAX_STATES);
+        if (current_state_idx > MAX_STATES) {
+            printf("uh oh");
+        }
 
         // Add state to bitset
         const uint16_t bitset_idx = current_state_idx >> 5; // 2**5 = 32 for 32 bit bitset. Equivalent to whole division of idx by 32.
@@ -462,8 +472,8 @@ void epsilon_closure(const uint16_t MAX_STATES, const STATE* states, const TRANS
                     // Add to states set and increment n_set_states
                     state_set[(*n_set_states)++] = transitions[transition_idx].next;
                     if (*n_set_states >= MAX_STATES) {
-                        // ret = -1
-                        break;
+                        ret = -1;
+                        goto EPSILON_CLOSURE_END;
                     };
                 }
             }
@@ -472,7 +482,7 @@ void epsilon_closure(const uint16_t MAX_STATES, const STATE* states, const TRANS
 
     EPSILON_CLOSURE_END:
     free(bitset_scratch);
-    // return ret;
+    return ret;
 }
 
 
@@ -592,8 +602,8 @@ bool dfa_match(const TRANSITION* transition, const ASCII_CHAR* byte) {
 }
 
 bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input) {
-    uint16_t* mem_ptr = malloc(nfa->n_states*sizeof(uint16_t)*2); // TODO why multiplied by 2? should not exceed n_states ever?
-    if (!mem_ptr) return false; // ehhhhhh TODO make better use less malloc if possible.
+    uint16_t* mem_ptr = malloc(nfa->n_states*sizeof(uint16_t)*2);
+    if (!mem_ptr) return false; // ehhhhhh TODO make better use less malloc if possible. Who cares really
     uint16_t* current_states = mem_ptr;
     uint16_t* next_states = current_states + nfa->n_states;
 
@@ -620,7 +630,7 @@ bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input) {
             states_set_idx = next_idx;
     }
 
-    epsilon_closure(nfa->n_states, nfa->states, current_states,  &states_set_idx, nfa->transitions);
+    epsilon_closure(nfa->n_states, nfa->states, nfa->transitions, current_states,  &states_set_idx);
     for (uint16_t j = 0; j < states_set_idx; ++j) {
         if (current_states[j] == nfa->nfa.accept) {
             free(mem_ptr);

@@ -22,8 +22,8 @@ int main(void) {
            // "([a-zA-Z]![A-z0-9😊]+)?(((x*y+z?)![w])+h(i(j(k?))))+|";
 
     // const char *input = "[pqwr0-9]a+![a]"; //what? figure out why nfa simulate is not ok. Check postfix
-    // const ASCII_CHAR* input_str = "abababababab";
-    const ASCII_CHAR* input_str = "abababababbababac2039587342z1098uwooiucaé..éaowify";
+    const ASCII_CHAR* input_str = "abc1yzu";
+    // const ASCII_CHAR* input_str = "abababababbababac2039587342z1098uwooiucaé..éaowify";
 
     if (re_match(input, input_str)) {
         printf("\nsuccess");
@@ -31,7 +31,7 @@ int main(void) {
         printf("\nno match");
     }
 
-    // exit(0);
+    exit(0);
     DFA dfa;
     re_compile(input, &dfa);
 
