@@ -9,11 +9,17 @@
 #include "convert_postfix.h"
 #include "utils.h"
 
-
+#define MAX_DFA_SIZE_BYTES (5<<20) // 5mb
+/*
+ * papers of interest
+ * Deconstructing Subset Construction - Reducing While Determinizing: https://arxiv.org/pdf/2505.10319
+ */
 
 int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
     output_nfa->states = nullptr;
     output_nfa->transitions = nullptr;
+    output_nfa->exception_fragments = nullptr;
+    output_nfa->exception_frag_size = 0;
     output_nfa->n_states = 0;
     output_nfa->n_transitions = 0;
     NFA_FRAGMENT* frag_stack = arena_alloc(postfix->length*sizeof(NFA_FRAGMENT));
@@ -23,7 +29,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
 
     STATE* states = arena_alloc(2*postfix->length*sizeof(STATE));
     TRANSITION* transitions = arena_alloc(2*postfix->length*sizeof(TRANSITION));
-
+    NFA_FRAGMENT* exception_fragments = arena_alloc(2*postfix->length*sizeof(NFA_FRAGMENT));
     uint16_t current_state_idx = 0;
     uint16_t current_transition_idx = 0;
 
@@ -283,12 +289,12 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     TRANSITION t;
                     t.type = ANY_EXCEPT;
                     t.next = f.accept;
-                    t.min = (uint8_t)(_current & 0x00ff);
-                    t.max = (uint8_t)(_current >> 8);
+                    t.min = (uint8_t)(output_nfa->exception_frag_size & 0x00ff);
+                    t.max = (uint8_t)(output_nfa->exception_frag_size >> 8);
                     transitions[current_transition_idx++] = t;
 
                     frag_stack[current_frag_idx++] = f;
-                    output_nfa->exception_fragments[output_nfa->exception_frag_size++] = _frag;
+                    exception_fragments[output_nfa->exception_frag_size++] = _frag;
                     break;
                 }
                 case RE_OP_ANY: {
@@ -301,6 +307,8 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     TRANSITION t;
                     t.next = current_state_idx;
                     t.type = ANY;
+                    t.min = 0;
+                    t.max = 0xff;
                     transitions[current_transition_idx++] = t;
 
                     STATE accept;
@@ -331,6 +339,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                     } else {
                         t.type = CHAR;
                         t.min = _current;
+                        t.max = _current;
                     }
                     transitions[current_transition_idx++] = t;
 
@@ -352,6 +361,7 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
                 TRANSITION t;
                 t.type = CHAR;
                 t.min = postfix->items[i+j];
+                t.max = postfix->items[i+j];
                 t.next = current_state_idx;
                 transitions[current_transition_idx++] = t;
             }
@@ -377,6 +387,8 @@ int postfix_to_nfa(const char_array* postfix, NFA* output_nfa) {
     final_nfa.states = states;
     final_nfa.n_transitions = current_transition_idx;
     final_nfa.transitions = transitions;
+    final_nfa.exception_fragments = exception_fragments;
+    final_nfa.exception_frag_size = output_nfa->exception_frag_size;
 
     *output_nfa = final_nfa;
     return 0;
@@ -399,14 +411,14 @@ bool nfa_match(const NFA* nfa, const TRANSITION* transition, const ASCII_CHAR* b
             negated.n_states = nfa->n_states;
             negated.states = nfa->states;
             negated.transitions = nfa->transitions;
-            negated.transitions = nfa->transitions;
+            negated.n_transitions = nfa->n_transitions;
             negated.nfa.start = nfa->exception_fragments[exception_frag_idx].start;
             negated.nfa.accept = nfa->exception_fragments[exception_frag_idx].accept;
 
             ASCII_CHAR sim_input[2];
             sim_input[0] = byte[0];
             sim_input[1] = 0x00;
-            const bool inner_result = nfa_simulate(&negated, sim_input);
+            const bool inner_result = nfa_simulate(&negated, sim_input, 1);
             return !inner_result;
         case RANGE:
             return *byte >= transition->min && *byte <= transition->max;
@@ -418,9 +430,6 @@ bool nfa_match(const NFA* nfa, const TRANSITION* transition, const ASCII_CHAR* b
 }
 
 
-// uint16_t get_uint16_idx_from_32bit_bitset
-
-// TODO
 /*
  * const uint16_t MAX_STATES: the number of states in the NFA -> maximum possible number of states
  * const STATE*: NFA state array containing the NFA'S states
@@ -429,7 +438,7 @@ bool nfa_match(const NFA* nfa, const TRANSITION* transition, const ASCII_CHAR* b
  * uint16_t* n_set_states: the returned number of states in the states set. Begins as the number of states in the initial state set.
  *
  * This function performs the epsilon closure on a set of states, returning a new set of states (indices)
- * which represents the initial states  ∪ the states attainable through epsilon closures from the initial set of states.
+ * which represents the initial states ∪ the states attainable through epsilon closures from the initial set of states.
  * A bitset is used to manage the state set.
  */
 int epsilon_closure(const uint16_t MAX_STATES, const STATE* states, const TRANSITION* transitions, uint16_t* state_set, uint16_t* n_set_states) {
@@ -451,10 +460,7 @@ int epsilon_closure(const uint16_t MAX_STATES, const STATE* states, const TRANSI
     // Go through the states set and add states to the set that are attainable through an epsilon transition
     for (uint16_t i = 0; i < *n_set_states; ++i) {
         const uint16_t current_state_idx = state_set[i];
-        //assert(current_state_idx < MAX_STATES);
-        if (current_state_idx > MAX_STATES) {
-            printf("uh oh");
-        }
+        assert(current_state_idx < MAX_STATES);
 
         // Add state to bitset
         const uint16_t bitset_idx = current_state_idx >> 5; // 2**5 = 32 for 32 bit bitset. Equivalent to whole division of idx by 32.
@@ -474,7 +480,7 @@ int epsilon_closure(const uint16_t MAX_STATES, const STATE* states, const TRANSI
                     if (*n_set_states >= MAX_STATES) {
                         ret = -1;
                         goto EPSILON_CLOSURE_END;
-                    };
+                    }
                 }
             }
         }
@@ -486,99 +492,391 @@ int epsilon_closure(const uint16_t MAX_STATES, const STATE* states, const TRANSI
 }
 
 
+/*
+ * Utility function for quicksort to sort state indices
+ */
+bool cmp(const void* a, const void* b) {
+    const uint16_t cmp_a = *(uint16_t*)a;
+    const uint16_t cmp_b = *(uint16_t*)b;
+    if (cmp_a < cmp_b) return -1;
+    if (cmp_a > cmp_b) return 1;
+    return 0;
+}
+
 typedef enum {
     START,
     END
-} LIMIT;
+} SWEEP_EVENT;
 
 typedef struct {
-    uint16_t val;
-    LIMIT limit;
-    uint16_t dest;
+    uint16_t min;
+    SWEEP_EVENT event;
+    uint16_t next;
 } transition_tuple;
 
-typedef struct {
-    uint16_t hi;
-    uint16_t lo;
-    uint16_t* dest_bitset;
-} transition_intermediary;
+/*
+ * Utility function for quicksort to sort transition tuples by min value
+ */
+int cmp_transition_tuples(const void* a, const void* b) {
+    const transition_tuple* cmp_a = (transition_tuple*)a;
+    const transition_tuple* cmp_b = (transition_tuple*)b;
 
-int cmp(const void* a, const void* b) {
-    const int diff = ((transition_tuple*)a)->val - ((transition_tuple*)b)->val;
-    return diff;
+    if (cmp_a->min < cmp_b->min) return -1;
+    if (cmp_a->min > cmp_b->min) return 1;
+    return 0;
 }
 
-// TODO: revise, make from scratch again if necessary
-void get_dfa_transitions(
-    const uint16_t* from_state_indices,
-    const uint16_t n_states,
-    const STATE* all_nfa_states,
-    const uint16_t MAX_STATES,
-    const TRANSITION* in_transitions,
-    uint16_t* bitset_scratch,
-    const size_t bitset_words,
-    transition_intermediary* out_transitions,
-    uint16_t* n_out
-){
-    transition_tuple* scratch = malloc(MAX_STATES*sizeof(transition_tuple)*2);
-    if (!scratch) return; //blow up TODO return error code
+DFA* init_DFA() {
+    DFA* dfa = malloc(sizeof(DFA));
+    if (!dfa) return nullptr;
+    dfa->n_states = 0;
+    dfa->n_transitions = 0;
+    dfa->states = nullptr;
+    dfa->transitions = nullptr;
+    dfa->accepting_states = nullptr;
+    return dfa;
+}
 
-    *n_out = 0;
+void free_DFA(DFA* dfa) {
+    free(dfa->states);
+    free(dfa->transitions);
+    free(dfa->accepting_states);
+    dfa->states = nullptr;
+    dfa->transitions = nullptr;
+    dfa->accepting_states = nullptr;
+    free(dfa);
+}
 
-    uint16_t n_transitions = 0;
-    for (uint16_t i = 0; i < n_states; ++i) {
-        const uint16_t state_idx = from_state_indices[i];
-        for (uint8_t j = 0; j < all_nfa_states[state_idx].n_transitions; ++j) {
-            const uint16_t t_idx = all_nfa_states[state_idx].transitions_start+j;
-            const TRANSITION* t = &in_transitions[t_idx];
-            transition_tuple start;
-            transition_tuple end;
-            switch (t->type) {
-                case EPSILON:
-                    continue;
-                case CHAR:
-                    start.val = t->min;
-                    start.dest = t->next;
-                    start.limit = START;
-                    end.val = t->min+1;
-                    end.dest = t->next;
-                    end.limit = END;
-                    break;
-                case RANGE:
-                    start.val = t->min;
-                    start.dest = t->next;
-                    start.limit = START;
-                    end.val = t->max+1;
-                    end.dest = t->next;
-                    end.limit = END;
-                    break;
-                case ANY:
-                    start.val = 0;
-                    start.dest = t->next;
-                    start.limit = START;
-                    end.val = 256;
-                    end.dest = t->next;
-                    end.limit = END;
-                    break;
-                case ANY_EXCEPT: {
-                    break;
-                } // TODO unwrap the values of the any except transitions and invert (get their complement) them for the DFA transitions
-            }
-            scratch[n_transitions++] = start;
-            scratch[n_transitions++] = end;
+/*
+ * Powerset construction algorithm to convert a single NFA to a DFA.
+ * nfa is the input NFA struct to convert to a dfa.
+ * output_dfa is a DFA pointer that must be initialized with the init_dfa function
+ * TODO: figure out a good way to estimate the max amount of DFA states that get generated from a thompson nfa
+ * max amount = 2**n but that blows up way too much memory and is most likely way excessive for most/all use cases.
+ * see https://arxiv.org/html/2407.09891v3
+ * TODO make tests that compares the output from nfas to equivalent dfas to make sure they give the same outputs in all conditions.
+ * see https://journaljamcs.com/index.php/JAMCS/article/view/1276
+ * It is up to the caller to free the memory allocated to the dfa states array and the dfa transitions array with the free_DFA function.
+ * This function uses a dfa state scratch that has a maximum size of MAX_DFA_SIZE_BYTES as well as a state tracking stack of max size MAX_DFA_SIZE_BYTES/5 (arbitrary, may need to ajust)
+ */
+int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
+    const float state_transition_ratio = (float)3/(float)50; // rough estimation of upper bound state:transition ratio
+    int ret = 0;
+    size_t max_map_size = MAX_DFA_SIZE_BYTES;
+    size_t dfa_states_size = 0;
+    bool max_size_reached = false;
+    if (nfa->n_states * sizeof(STATE) < MAX_DFA_SIZE_BYTES*state_transition_ratio) {
+        if (2*nfa->n_states*sizeof(STATE) < MAX_DFA_SIZE_BYTES) {
+            dfa_states_size = 2*nfa->n_states;
+        } else {
+            dfa_states_size = (MAX_DFA_SIZE_BYTES*state_transition_ratio)/sizeof(STATE);
+        }
+    } else {
+        return -1; // too big :(
+    }
+    STATE* dfa_states = malloc(dfa_states_size*sizeof(STATE)); // start with 2*nfa.n_states
+    if (!dfa_states) return -1;
+    uint16_t n_dfa_states = 0;
+
+    TRANSITION* dfa_transitions = malloc((size_t)((float)MAX_DFA_SIZE_BYTES*((float)1-state_transition_ratio)));
+    if (!dfa_transitions) {
+        free(dfa_states);
+        return -1;
+    }
+    uint16_t dfa_transitions_size = 0;
+
+    uint16_t** dfa_nfa_states_map = malloc(dfa_states_size*sizeof(uint16_t*));
+    if (!dfa_nfa_states_map) {
+        free(dfa_states);
+        free(dfa_transitions);
+        return -1;
+    }
+
+    uint16_t states_scratch_size = 0;
+    uint16_t* states_scratch = malloc(nfa->n_states*sizeof(uint16_t));
+
+    if (!states_scratch) {
+        free(dfa_states);
+        free(dfa_transitions);
+        free(dfa_nfa_states_map);
+        return -1;
+    }
+
+    uint16_t* accepting_dfa_states = malloc(256*sizeof(uint16_t)); // assume 256 is a reasonable max for number of accepting states.
+    if (!accepting_dfa_states) {
+        ret = -1;
+        free(dfa_states);
+        free(dfa_transitions);
+        goto SINGLE_NFA_DFA_END;
+    }
+    uint16_t n_accepting_dfa_states = 0;
+
+    size_t dfa_bytes = sizeof(DFA); // initial DFA size, with empty states, transitions and accepting_states arrays.
+    size_t current_map_bytes = 0;
+
+    uint16_t* state_stack = malloc((MAX_DFA_SIZE_BYTES/5)*sizeof(uint16_t));
+    if (!state_stack) {
+        ret = -1;
+        free(dfa_states);
+        free(dfa_transitions);
+        free(accepting_dfa_states);
+        goto SINGLE_NFA_DFA_END;
+    }
+
+    // set the dfa start state
+    states_scratch[0] = nfa->nfa.start;
+    states_scratch_size = 1;
+
+    if (epsilon_closure(nfa->n_states, nfa->states, nfa->transitions, states_scratch, &states_scratch_size) != 0) {
+        ret = -1;
+        free(state_stack);
+        goto SINGLE_NFA_DFA_END;
+    }
+
+    current_map_bytes += sizeof(uint16_t)*states_scratch_size;
+    qsort(states_scratch, states_scratch_size, sizeof(uint16_t), (void*)cmp);
+
+    dfa_nfa_states_map[0] = malloc((states_scratch_size+1)*sizeof(uint16_t));
+    if (!dfa_nfa_states_map[0]) {
+        ret = -1;
+        free(state_stack);
+        goto SINGLE_NFA_DFA_END;
+    }
+    dfa_nfa_states_map[0][0] = states_scratch_size; // store the number of states in the first element of the array
+    memcpy(dfa_nfa_states_map[0]+1, states_scratch, states_scratch_size*sizeof(uint16_t));
+
+    uint16_t dfa_nfa_states_map_size = 1;
+
+    dfa_states[n_dfa_states++] = (STATE){0, 0};
+
+    for (uint16_t i = 0; i < states_scratch_size; ++i) { // TODO prime candidate to separate into a different function?
+        if (states_scratch[i] == nfa->nfa.accept) {
+            accepting_dfa_states[0] = 0;
+            n_accepting_dfa_states = 1;
+            break;
         }
     }
 
-    qsort(scratch, n_transitions, sizeof(transition_tuple), &cmp);
+    state_stack[0] = 0;
+    uint16_t state_stack_size = 1;
 
-    memset(bitset_scratch, 0, bitset_words * sizeof(uint16_t));
 
+    transition_tuple* transitions_tuple_scratch = malloc(nfa->n_transitions*sizeof(transition_tuple)); //is a bit arbitrary. Re-evaluate
+    if (!transitions_tuple_scratch) {
+        ret = -1;
+        goto SINGLE_NFA_DFA_END;
+    }
+    uint16_t transitions_tuple_scratch_size = 0;
 
-    free(scratch);
-}
+    uint16_t* active_destinations = malloc(2*(nfa->n_transitions/nfa->n_states)*sizeof(uint16_t));
+    if (!active_destinations) {
+        ret = -1;
+        free(transitions_tuple_scratch);
+        goto SINGLE_NFA_DFA_END;
+    }
+    uint16_t active_dest_size = 0;
 
-int nfa_to_dfa(NFA* nfas, const size_t n_nfas, int16_t* token_ids, DFA* output_dfa) {
+    while (state_stack_size > 0) {
 
+        --state_stack_size; // Pop the first state on the states stack
+        uint16_t current_dfa_state = state_stack[state_stack_size];
+        uint16_t* current_states = dfa_nfa_states_map[current_dfa_state];
+        const uint16_t n_transitions = 0; // Initialize the number of transitions for the current state to 0
+
+        dfa_states[current_dfa_state].transitions_start = dfa_transitions_size; // Update the start location of current state's transitions in the transition array (important)
+        // For each state in the current states of the state map
+        transitions_tuple_scratch_size = 0;
+        active_dest_size = 0;
+
+        for (uint16_t i = 1; i <= current_states[0]; ++i) {
+            // For each transition in a state
+            for (uint16_t j = 0; j < nfa->states[current_states[i]].n_transitions; ++j) {
+                uint16_t transitions_start = nfa->states[current_states[i]].transitions_start;
+                uint16_t next_state = nfa->transitions[transitions_start + j].next;
+                TRANSITION current_transition = nfa->transitions[transitions_start + j];
+                switch (current_transition.type) {
+                    case ANY_EXCEPT: // TODO FIX!!! I need to collect the inverted transitions from the sub-nfa
+                        if (current_transition.min == 0) {
+                            transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
+                                .min = current_transition.max+1,
+                                .event = START,
+                                .next = next_state
+                            };
+                            transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
+                                .min = 0xff+1,
+                                .event = END,
+                                .next = next_state
+                            };
+                        } else {
+                            transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
+                                .min = 0,
+                                .event = START,
+                                .next = next_state
+                            };
+                            transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
+                                .min = current_transition.min-1,
+                                .event = END,
+                                .next = next_state
+                            };
+                            if (current_transition.max < 0xff) {
+                                transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
+                                    .min = current_transition.max+1,
+                                    .event = START,
+                                    .next = next_state
+                                };
+                                transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
+                                    .min = 0xff+1,
+                                    .event = END,
+                                    .next = next_state
+                                };
+                            }
+                        }
+                        break;
+                    case EPSILON:
+                        break;
+                    default:
+                        // Create a min and max+1 event and store in the transitions_tuple_scratch
+                        transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
+                            .min = current_transition.min,
+                            .event = START,
+                            .next = next_state
+                        };
+                        transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
+                            .min = current_transition.max+1,
+                            .event = END,
+                            .next = next_state
+                        };
+                        break;
+                }
+            }
+        }
+        qsort(transitions_tuple_scratch, transitions_tuple_scratch_size, sizeof(transition_tuple), (void*)cmp_transition_tuples);
+
+        // Sweep line algorithm
+        uint16_t last_val = 0;
+        for (uint16_t i = 0; i < transitions_tuple_scratch_size; ++i) {
+            uint16_t current_val = transitions_tuple_scratch[i].min;
+            // Create DFA transition when encountering a boundary, add new state and states to states map if not already present.
+            if (i > 0 && last_val < current_val && active_dest_size > 0) {
+                // Create a new entry in the nfa_dfa states map if one does not exist for the current nfa states
+                memcpy(states_scratch, active_destinations, active_dest_size*sizeof(uint16_t));
+                states_scratch_size = active_dest_size;
+                epsilon_closure(nfa->n_states, nfa->states, nfa->transitions, states_scratch, &states_scratch_size);
+                qsort(states_scratch, states_scratch_size, sizeof(uint16_t), (void*)cmp);
+
+                int found_idx = -1;
+                for (int arr_idx = 0; arr_idx < dfa_nfa_states_map_size; ++arr_idx) {
+                    uint16_t* _current_array = dfa_nfa_states_map[arr_idx];
+                    if (_current_array[0] == states_scratch_size && memcmp(_current_array+1, states_scratch, states_scratch_size*sizeof(uint16_t)) == 0) {
+                        found_idx = arr_idx;
+                        break;
+                    }
+                }
+                if (found_idx == -1) {
+                    found_idx = dfa_nfa_states_map_size;
+                    dfa_nfa_states_map[dfa_nfa_states_map_size] = malloc((states_scratch_size+1)*sizeof(uint16_t));
+                    if (!dfa_nfa_states_map[0]) {
+                        ret = -1;
+                        free(transitions_tuple_scratch);
+                        free(active_destinations);
+                        free(state_stack);
+                        goto SINGLE_NFA_DFA_END;
+                    }
+                    dfa_nfa_states_map[dfa_nfa_states_map_size][0] = states_scratch_size;
+                    memcpy(dfa_nfa_states_map[dfa_nfa_states_map_size]+1, states_scratch, states_scratch_size*sizeof(uint16_t));
+                    dfa_nfa_states_map_size++;
+                    state_stack[state_stack_size++] = n_dfa_states; // Add new state to states stack
+                    dfa_states[n_dfa_states++] = (STATE){0, 0};
+                    dfa_bytes += sizeof(STATE);
+                    for (uint16_t a = 0; a < states_scratch_size; ++a) {
+                        if (states_scratch[a] == nfa->nfa.accept) {
+                            accepting_dfa_states[n_accepting_dfa_states++] = found_idx;
+                            break;
+                        }
+                    }
+                    if (dfa_bytes > MAX_DFA_SIZE_BYTES) {
+                        free(active_destinations);
+                        free(transitions_tuple_scratch);
+                        free(state_stack);
+                        ret = -1;
+                        goto SINGLE_NFA_DFA_END;
+                    }
+                }
+
+                TRANSITION transition = {
+                    .min = last_val,
+                    .max = current_val - 1,
+                    .next = found_idx
+                };
+
+                if (transition.min == transition.max) {
+                    transition.type = CHAR;
+                } else if (transition.min == 0 && transition.max == 0xff) {
+                    transition.type = ANY;
+                } else {
+                    transition.type = RANGE;
+                }
+                dfa_transitions[dfa_transitions_size++] = transition;
+                dfa_states[current_dfa_state].n_transitions++;
+                dfa_bytes += sizeof(TRANSITION);
+                if (dfa_bytes > MAX_DFA_SIZE_BYTES) {
+                    free(active_destinations);
+                    free(transitions_tuple_scratch);
+                    free(state_stack);
+                    ret = -1;
+                    goto SINGLE_NFA_DFA_END;
+                }
+            }
+            if (transitions_tuple_scratch[i].event == START) {
+                active_destinations[active_dest_size++] = transitions_tuple_scratch[i].next;
+            } else {
+                // END event - Remove from active_destinations
+                for (uint16_t pos = 0; pos < active_dest_size; ++pos) {
+                    if (active_destinations[pos] == transitions_tuple_scratch[i].next) {
+                        memmove(&active_destinations[pos], &active_destinations[pos+1], (active_dest_size - pos - 1) * sizeof(uint16_t));
+                        --active_dest_size;
+                        break;
+                    }
+                }
+            }
+
+            last_val = current_val;
+        }
+    }
+
+    free(transitions_tuple_scratch);
+    free(active_destinations);
+    free(state_stack);
+    SINGLE_NFA_DFA_END:
+    for (size_t i = 0; i < dfa_nfa_states_map_size; ++i) {
+        free(dfa_nfa_states_map[i]);
+    }
+    free(dfa_nfa_states_map);
+    free(states_scratch);
+
+    if (ret == -1) return ret;
+
+    STATE* tmp_states = realloc(dfa_states, n_dfa_states*sizeof(STATE));
+    if (tmp_states) {
+        dfa_states = tmp_states;
+    }
+    TRANSITION* tmp_transitions = realloc(dfa_transitions, dfa_transitions_size*sizeof(TRANSITION));
+    if (tmp_transitions) {
+        dfa_transitions = tmp_transitions;
+    }
+
+    uint16_t* tmp_accepting = realloc(accepting_dfa_states, n_accepting_dfa_states*sizeof(uint16_t)); // TODO increase accepting states size if too small in the loop)
+    if (tmp_accepting) {
+        accepting_dfa_states = tmp_accepting;
+    }
+    output_dfa->states = dfa_states;
+    output_dfa->transitions = dfa_transitions;
+    output_dfa->accepting_states = accepting_dfa_states;
+    output_dfa->n_accepting_states = n_accepting_dfa_states;
+    output_dfa->n_states = n_dfa_states;
+    output_dfa->n_transitions = dfa_transitions_size;
+
+    return ret;
 }
 
 
@@ -588,12 +886,14 @@ void save_to_disk(){} //save minimized dfa to disk
 void load_from_disk(){} //load minimized dfa from disk
 
 
-bool dfa_match(const TRANSITION* transition, const ASCII_CHAR* byte) {
+__attribute__((hot)) bool dfa_match(const TRANSITION* transition, const ASCII_CHAR* byte) {
     switch (transition->type) {
         case ANY:
             return true;
         case RANGE:
-            return *byte >= transition->min && *byte <= transition->max;
+            ASCII_CHAR min = transition->min;
+            if (min == 0) min = 1; //Change if ever byte support is accepted and not just char support. Currently if 0 is accepted, it will cause problems due to the null terminating byte in strings.
+            return *byte >= min && *byte <= transition->max;
         case CHAR:
             return transition->min == *byte;
         default:
@@ -601,7 +901,7 @@ bool dfa_match(const TRANSITION* transition, const ASCII_CHAR* byte) {
     }
 }
 
-bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input) {
+bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input, const size_t input_size) { // NOLINT(*-no-recursion)
     uint16_t* mem_ptr = malloc(nfa->n_states*sizeof(uint16_t)*2);
     if (!mem_ptr) return false; // ehhhhhh TODO make better use less malloc if possible. Who cares really
     uint16_t* current_states = mem_ptr;
@@ -610,10 +910,11 @@ bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input) {
     current_states[0] = nfa->nfa.start;
     uint16_t states_set_idx = 1;
 
-    const size_t input_len = strlen((char*)input);
-    for (size_t char_idx = 0; char_idx < input_len; ++char_idx) {
+    for (size_t char_idx = 0; char_idx < input_size; ++char_idx) {
         uint16_t next_idx = 0;
-        epsilon_closure(nfa->n_states, nfa->states, nfa->transitions, current_states,  &states_set_idx);
+        if (epsilon_closure(nfa->n_states, nfa->states, nfa->transitions, current_states,  &states_set_idx) != 0) {
+            goto ABORT_NFA_SIMULATE;
+        }
         for (uint16_t j = 0; j < states_set_idx; ++j) {
             for (uint8_t k = 0; k < nfa->states[current_states[j]].n_transitions; ++k) {
                 if (nfa_match(nfa, &nfa->transitions[nfa->states[current_states[j]].transitions_start+k], &input[char_idx]))
@@ -621,7 +922,7 @@ bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input) {
             }
         }
             if (next_idx == 0) {
-                goto ABORT;
+                goto ABORT_NFA_SIMULATE;
             }
 
             uint16_t* tmp = current_states;
@@ -630,7 +931,10 @@ bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input) {
             states_set_idx = next_idx;
     }
 
-    epsilon_closure(nfa->n_states, nfa->states, nfa->transitions, current_states,  &states_set_idx);
+    if (epsilon_closure(nfa->n_states, nfa->states, nfa->transitions, current_states,  &states_set_idx) != 0) {
+        goto ABORT_NFA_SIMULATE;
+    }
+
     for (uint16_t j = 0; j < states_set_idx; ++j) {
         if (current_states[j] == nfa->nfa.accept) {
             free(mem_ptr);
@@ -638,13 +942,32 @@ bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input) {
         }
     }
 
-    ABORT:
+    ABORT_NFA_SIMULATE:
     free(mem_ptr);
     return false;
 }
 
 
-/*
- * TODO:
- * - 
- */
+__attribute__((hot)) bool dfa_simulate(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size) {
+    // Change this if using bytes and not chars in order to be able to include the null byte
+    uint16_t current_state = 0;
+
+    for (size_t i = 0; i < input_size; ++i) {
+        ASCII_CHAR current_byte = input[i];
+        bool fail = true;
+        for (uint16_t j = dfa->states[current_state].transitions_start; j < dfa->states[current_state].transitions_start + dfa->states[current_state].n_transitions; ++j) {
+            if (dfa_match(&dfa->transitions[j], &current_byte)) {
+                current_state = dfa->transitions[j].next;
+                fail = false;
+                break;
+            }
+        }
+        if (fail) return false;
+    }
+
+    for (uint16_t i = 0; i < dfa->n_accepting_states; ++i) {
+        if (current_state == dfa->accepting_states[i]) return true;
+    }
+
+    return false;
+}

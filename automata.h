@@ -55,6 +55,7 @@ typedef struct {
     size_t n_transitions;
     STATE* states;
     TRANSITION* transitions;
+    uint16_t n_accepting_states;
     uint16_t* accepting_states;
 } DFA;
 
@@ -62,13 +63,17 @@ typedef struct {
 
 int postfix_to_nfa(const char_array* postfix, NFA* output_nfa); // MYT
 
-int nfa_to_dfa(NFA* nfas, size_t n_nfas, int16_t* token_ids, DFA* output_dfa); // powerset
+DFA* init_DFA();
+void free_DFA(DFA* dfa);
+
+int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa);
+// int multi_nfa_to_dfa(NFA* nfas, size_t n_nfas, int16_t* token_ids, DFA* output_dfa); // powerset
 
 void save_to_disk(); //save minimized dfa to disk
 void load_from_disk(); //load minimized dfa from disk
 
-bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input);
+bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input, const size_t input_size);
 
-bool dfa_simulate(const DFA* dfa, const ASCII_CHAR* input);
+bool dfa_simulate(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size);
 
 #endif //automata_H

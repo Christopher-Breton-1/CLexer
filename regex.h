@@ -14,13 +14,13 @@
 
 bool re_match_bytes(const char* re_bytes, size_t n_bytes, const char* input);
 
-API bool re_match(const char* re_string, const char* input); // remove API if not making shared object library...
+API bool re_match(const char* re_string, const char* input, const size_t input_size); // remove API if not making shared object library...
 
 API int re_compile(const char* re_string, DFA* output_dfa);
 
-API bool re_match_compiled(const DFA* dfa, const ASCII_CHAR* input);
+API bool re_match_compiled(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size);
 
 
 int re_compile_nfa(const char* re_string, NFA* output_nfa);
-bool re_match_compiled_nfa(const NFA* nfa, const ASCII_CHAR* input);
+bool re_match_compiled_nfa(const NFA* nfa, const ASCII_CHAR* input, const size_t input_size);
 #endif //REGEX_H

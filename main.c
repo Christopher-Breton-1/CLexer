@@ -14,38 +14,42 @@ int main(void) {
     // const char *input = "\\*\\*|[=+\\-/*%]"; // arithmetic operators
     // const char *input = "&& |\\|\\||[=+\\-/*%]"; // boolean/logical/relational operators
     // const char *input = "[ \t\r\f\n]+"; // whitespace
-    // const char *input = "([a-zA-Z]+[a-zA-Z0-9]*)"; // id - LIMITED to ascii
+    const char *input = "([_a-zA-Z]+([_a-zA-Z0-9])*)"; // id - LIMITED to ascii
 
-    const char *input = "(a|b)+c[0-9]+(x|y)?z(![j])*"; //what? figure out why nfa simulate is not ok. Check postfix
+    // const char *input = "(a|b)+c[0-9]+(x|y)?z(![j])*"; //what? figure out why nfa simulate is not ok. Check postfix
+    // const char *input = "(a|b)+c[0-9]+(x|y)?z([j])*"; //what? figure out why nfa simulate is not ok. Check postfix
         // "(😊 (a|b|c)* (é[α\\-ωA-z]!δ (q+r?) *|û) (~!x (y|z) +) ?)";
          // "((a[b-d]+c)*|¬(t!u)[0-9]+(±|=)*)(foo|bar|baz)*";
            // "([a-zA-Z]![A-z0-9😊]+)?(((x*y+z?)![w])+h(i(j(k?))))+|";
 
     // const char *input = "[pqwr0-9]a+![a]"; //what? figure out why nfa simulate is not ok. Check postfix
-    const ASCII_CHAR* input_str = "abc1yzu";
-    // const ASCII_CHAR* input_str = "abababababbababac2039587342z1098uwooiucaé..éaowify";
+    // const ASCII_CHAR* input_str = "abc1yzu";
+    const ASCII_CHAR* input_str = "a_92huqfoq8bcp0q_28bc3";
 
-    if (re_match(input, input_str)) {
+    const size_t input_size = strlen((char*)input_str);
+    if (re_match(input, (char*)input_str, input_size)) {
         printf("\nsuccess");
     } else {
         printf("\nno match");
     }
-
-    exit(0);
-    DFA dfa;
-    re_compile(input, &dfa);
+    //
+    // exit(0);
+    DFA* dfa = init_DFA();
+    re_compile(input, dfa);
 
     // NFA nfa;
     // re_compile_nfa(input, &nfa);
 
-    if (re_match_compiled(&dfa, input_str)) {
+    if (re_match_compiled(dfa, input_str, input_size)) {
         printf("\nsuccess");
     } else {
         printf("\nno match");
     }
 
+    // if (dfa) free_DFA(dfa);
+
     // exit(0);
-     constexpr size_t N = 1'000'000;
+     constexpr size_t N = 100'000'000;
      // constexpr size_t N = 800'000'000;
      // constexpr uint64_t N = 48'000'000'000;
 
@@ -56,7 +60,7 @@ int main(void) {
      for (uint64_t i = 0; i < N; i++) {
          // re_match(input, "123_456_789");
          // result = re_match(input, "123_456_789");
-         result = re_match_compiled(&dfa, input_str);
+         result = re_match_compiled(dfa, input_str, input_size);
      }
 
 
