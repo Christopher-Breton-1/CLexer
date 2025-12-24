@@ -8,13 +8,13 @@
 #include "regex.h"
 
 int main(void) {
-    // const char *input = "('(![']|\\\\')*')|(\"(![\"]|\\\\\")*\")"; //str
+    const char *input = "('(![']|\\\\')*')|(\"(![\"]|\\\\\")*\")"; //str
     // const char *input = "[0-9]+(_[0-9]+)*"; //int
     // const char *input = "([0-9]+(_[0-9]+)*)*.[0-9]+"; //float
     // const char *input = "\\*\\*|[=+\\-/*%]"; // arithmetic operators
     // const char *input = "&& |\\|\\||[=+\\-/*%]"; // boolean/logical/relational operators
     // const char *input = "[ \t\r\f\n]+"; // whitespace
-    const char *input = "([_a-zA-Z]+([_a-zA-Z0-9])*)"; // id - LIMITED to ascii
+    // const char *input = "([_a-zA-Z]+([_a-zA-Z0-9])*)"; // id - LIMITED to ascii
 
     // const char *input = "(a|b)+c[0-9]+(x|y)?z(![j])*"; //what? figure out why nfa simulate is not ok. Check postfix
     // const char *input = "(a|b)+c[0-9]+(x|y)?z([j])*"; //what? figure out why nfa simulate is not ok. Check postfix
@@ -22,9 +22,9 @@ int main(void) {
          // "((a[b-d]+c)*|¬(t!u)[0-9]+(±|=)*)(foo|bar|baz)*";
            // "([a-zA-Z]![A-z0-9😊]+)?(((x*y+z?)![w])+h(i(j(k?))))+|";
 
-    // const char *input = "[pqwr0-9]a+![a]"; //what? figure out why nfa simulate is not ok. Check postfix
+    // const char *input = "![a]*"; //what? figure out why nfa simulate is not ok. Check postfix
     // const ASCII_CHAR* input_str = "abc1yzu";
-    const ASCII_CHAR* input_str = "a_92huqfoq8bcp0q_28bc3";
+    const ASCII_CHAR* input_str = "'hello alfred my friend'";
 
     const size_t input_size = strlen((char*)input_str);
     if (re_match(input, (char*)input_str, input_size)) {
@@ -48,8 +48,8 @@ int main(void) {
 
     // if (dfa) free_DFA(dfa);
 
-    // exit(0);
-     constexpr size_t N = 100'000'000;
+     // exit(0);
+      constexpr size_t N = 100'000'000;
      // constexpr size_t N = 800'000'000;
      // constexpr uint64_t N = 48'000'000'000;
 

@@ -9,6 +9,8 @@
 #include "convert_postfix.h"
 #include "utils.h"
 
+
+// TODO: add state transitions table for each state [state][byte] = next state and refactor to get rid of transition struct? Or keep transitions struct for serialization? I could also just build the structs at the moment of serialization and rebuild the state byte tables at deserialization.
 #define MAX_DFA_SIZE_BYTES (5<<20) // 5mb
 /*
  * papers of interest
@@ -633,7 +635,7 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
         goto SINGLE_NFA_DFA_END;
     }
 
-    current_map_bytes += sizeof(uint16_t)*states_scratch_size;
+    current_map_bytes += sizeof(uint16_t)*states_scratch_size; // TODO actually check the size
     qsort(states_scratch, states_scratch_size, sizeof(uint16_t), (void*)cmp);
 
     dfa_nfa_states_map[0] = malloc((states_scratch_size+1)*sizeof(uint16_t));
@@ -661,14 +663,14 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
     uint16_t state_stack_size = 1;
 
 
-    transition_tuple* transitions_tuple_scratch = malloc(nfa->n_transitions*sizeof(transition_tuple)); //is a bit arbitrary. Re-evaluate
+    transition_tuple* transitions_tuple_scratch = malloc(4*nfa->n_transitions*sizeof(transition_tuple)); // a lil extra
     if (!transitions_tuple_scratch) {
         ret = -1;
         goto SINGLE_NFA_DFA_END;
     }
     uint16_t transitions_tuple_scratch_size = 0;
 
-    uint16_t* active_destinations = malloc(2*(nfa->n_transitions/nfa->n_states)*sizeof(uint16_t));
+    uint16_t* active_destinations = malloc(nfa->n_states*sizeof(uint16_t));
     if (!active_destinations) {
         ret = -1;
         free(transitions_tuple_scratch);
@@ -693,56 +695,97 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
             for (uint16_t j = 0; j < nfa->states[current_states[i]].n_transitions; ++j) {
                 uint16_t transitions_start = nfa->states[current_states[i]].transitions_start;
                 uint16_t next_state = nfa->transitions[transitions_start + j].next;
-                TRANSITION current_transition = nfa->transitions[transitions_start + j];
-                switch (current_transition.type) {
-                    case ANY_EXCEPT: // TODO FIX!!! I need to collect the inverted transitions from the sub-nfa
-                        if (current_transition.min == 0) {
-                            transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
-                                .min = current_transition.max+1,
-                                .event = START,
-                                .next = next_state
-                            };
-                            transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
-                                .min = 0xff+1,
-                                .event = END,
-                                .next = next_state
-                            };
-                        } else {
-                            transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
-                                .min = 0,
-                                .event = START,
-                                .next = next_state
-                            };
-                            transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
-                                .min = current_transition.min-1,
-                                .event = END,
-                                .next = next_state
-                            };
-                            if (current_transition.max < 0xff) {
-                                transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
-                                    .min = current_transition.max+1,
-                                    .event = START,
-                                    .next = next_state
-                                };
-                                transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
-                                    .min = 0xff+1,
-                                    .event = END,
-                                    .next = next_state
-                                };
+                TRANSITION* current_transition = &nfa->transitions[transitions_start + j];
+                switch (current_transition->type) {
+                    case ANY_EXCEPT:
+                        // Collect the inverted transitions from the sub-nfa
+                        uint16_t exception_frag_idx = current_transition->min | current_transition->max << 8;
+                        NFA_FRAGMENT* exception_fragment = &nfa->exception_fragments[exception_frag_idx];
+                        uint16_t* _epsilon_states = malloc(sizeof(uint16_t)*nfa->n_states);
+                        _epsilon_states[0] = exception_fragment->start;
+                        uint16_t _epsilon_states_size = 1;
+                        if (epsilon_closure(nfa->n_states, nfa->states, nfa->transitions, _epsilon_states, &_epsilon_states_size) != 0) {
+                            ret = -1;
+                            free(transitions_tuple_scratch);
+                            free(active_destinations);
+                            free(state_stack);
+                            goto SINGLE_NFA_DFA_END;
+                        }
+
+                        uint64_t ranges[4] = {0}; // range value bitset
+                        for (uint16_t state_idx = 0; state_idx < _epsilon_states_size; ++state_idx) {
+                            // I could just have a 256 length uint16 array and fill it with min to max vals, then, starting at 0,
+                            // calculate the complement transitions in a loop. should be less code I think then below (wrong) approach.
+
+                            for (uint16_t transition_idx = nfa->states[_epsilon_states[state_idx]].transitions_start;
+                                transition_idx < nfa->states[_epsilon_states[state_idx]].transitions_start + nfa->states[_epsilon_states[state_idx]].n_transitions;
+                                ++transition_idx) {
+                                current_transition = &nfa->transitions[transition_idx];
+
+                                if (current_transition->type == EPSILON) continue;
+
+                                for (uint16_t r = current_transition->min; r <= current_transition->max; ++r) {
+                                    uint8_t bitset_idx = r >> 6;
+                                    uint8_t bit_pos = r & 63;
+                                    ranges[bitset_idx] |= 1ULL << bit_pos;
+                                }
                             }
                         }
+                        int current_min = -1;
+                        // take the bitset complement
+                        for (uint16_t r = 0; r < 4; r++) {
+                            ranges[r] ^= 0xffffffffffffffff;
+                            // Find min and max and emit transitions.
+                            for (uint8_t pos = 0; pos < 64; ++pos) {
+                                uint8_t val = 64*r + pos;
+                                if ((ranges[r] & (1ULL << pos)) == 0) {
+                                    if (current_min != -1) {
+                                        transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple){
+                                            .min = current_min,
+                                            .event = START,
+                                            .next = next_state
+                                        };
+                                        transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple){
+                                            .min = val,
+                                            .event = END,
+                                            .next = next_state
+                                        };
+                                        current_min = -1;
+                                    }
+                                } else if (current_min == -1) {
+                                    current_min = val;
+                                }
+                            }
+                        }
+                        // emit final range from min to 256 if current_min != -1
+                        if (current_min != -1) {
+                            transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple){
+                                .min = current_min,
+                                .event = START,
+                                .next = next_state
+                            };
+                            transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple){
+                                .min = 256,
+                                .event = END,
+                                .next = next_state
+                            };
+                        }
+                        // If sub-pattern exclusion is supported, need to walk states using a stack and visited set or bitset
+                        // Current approach assumes simple character exclusion where the worst case is a start state leading to multiple chars/ranges by union, which all end at the same accept state (start, one middle layer, accept)
+                        // Therefore, for the simple approach, a single epsilon closure should be sufficient.
+                        free(_epsilon_states);
                         break;
                     case EPSILON:
                         break;
                     default:
                         // Create a min and max+1 event and store in the transitions_tuple_scratch
                         transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
-                            .min = current_transition.min,
+                            .min = current_transition->min,
                             .event = START,
                             .next = next_state
                         };
                         transitions_tuple_scratch[transitions_tuple_scratch_size++] = (transition_tuple) {
-                            .min = current_transition.max+1,
+                            .min = current_transition->max+1,
                             .event = END,
                             .next = next_state
                         };
@@ -776,10 +819,13 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
                     found_idx = dfa_nfa_states_map_size;
                     dfa_nfa_states_map[dfa_nfa_states_map_size] = malloc((states_scratch_size+1)*sizeof(uint16_t));
                     if (!dfa_nfa_states_map[0]) {
-                        ret = -1;
-                        free(transitions_tuple_scratch);
                         free(active_destinations);
+                        active_destinations = nullptr;
+                        free(transitions_tuple_scratch);
+                        transitions_tuple_scratch = nullptr;
                         free(state_stack);
+                        state_stack = nullptr;
+                        ret = -1;
                         goto SINGLE_NFA_DFA_END;
                     }
                     dfa_nfa_states_map[dfa_nfa_states_map_size][0] = states_scratch_size;
@@ -796,8 +842,11 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
                     }
                     if (dfa_bytes > MAX_DFA_SIZE_BYTES) {
                         free(active_destinations);
+                        active_destinations = nullptr;
                         free(transitions_tuple_scratch);
+                        transitions_tuple_scratch = nullptr;
                         free(state_stack);
+                        state_stack = nullptr;
                         ret = -1;
                         goto SINGLE_NFA_DFA_END;
                     }
@@ -821,8 +870,11 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
                 dfa_bytes += sizeof(TRANSITION);
                 if (dfa_bytes > MAX_DFA_SIZE_BYTES) {
                     free(active_destinations);
+                    active_destinations = nullptr;
                     free(transitions_tuple_scratch);
+                    transitions_tuple_scratch = nullptr;
                     free(state_stack);
+                    state_stack = nullptr;
                     ret = -1;
                     goto SINGLE_NFA_DFA_END;
                 }
@@ -877,6 +929,10 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
     output_dfa->n_transitions = dfa_transitions_size;
 
     return ret;
+
+    // TODO add bounds checks and dynamically increase size of arrays if needed
+    // could just implement a quick dynamic array data structure for this.
+    // TODO make sure dfa size stays under MAX_DFA_SIZE_BYTES
 }
 
 
