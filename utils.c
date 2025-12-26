@@ -16,28 +16,62 @@
 #include <string.h>
 
 
-char_array* init_char_array(const size_t n) {
-    if (!mem_arena_initialized()) init_mem_arena(n*2);
-    char_array* output = arena_alloc(sizeof(char_array));
+dynamic_array* init_dynamic_array(const size_t n, const size_t element_size) {
+    dynamic_array* output = malloc(sizeof(dynamic_array));
     if (!output) return nullptr;
-    const uint8_t alloc = n < 255 ? 255 : n;
-    output->items = arena_alloc(alloc);
-    if (!output->items) return nullptr;
+    output->items = malloc(n*element_size);
+    if (!output->items) {
+        free(output);
+        return nullptr;
+    }
     output->length = 0;
-    output->capacity = alloc;
+    output->capacity = n;
+    output->element_size = element_size;
     return output;
 }
 
+nullptr_t free_array(dynamic_array* array) {
+    free(array->items);
+    array->items = nullptr;
+    array->capacity = 0;
+    array->length = 0;
+    array->element_size = 0;
+    free(array);
+    return nullptr;
+}
 
-int push_byte(const unsigned char byte, char_array* byte_array) {
-    // if (byte_array->length == byte_array->capacity) {
-    //     if (expand_array(byte_array, byte_array->capacity*2) == -1) return -1;
-    // }
-    assert(byte_array->length < byte_array->capacity);
-    byte_array->items[byte_array->length++] = byte;
+void free_many_arrays(const dynamic_array* arrays) {
+    for (size_t i = 0; i < arrays->length; ++i) {
+        free_array(((dynamic_array**)arrays->items)[i]);
+    }
+}
+
+int expand_array(dynamic_array* array, const size_t new_cap) {
+    void* tmp = realloc(array->items, new_cap*array->element_size);
+    if (tmp) {
+        array->items = tmp;
+        array->capacity = new_cap;
+    } else {
+        return -1;
+    }
     return 0;
 }
 
+int array_push(const void* element, dynamic_array* array) {
+    if (array->length == array->capacity) {
+        if (expand_array(array, array->capacity*2) == -1) return -1;
+    }
+    assert(array->length < array->capacity);
+    char* dest = (char*)array->items + array->length++*array->element_size;
+    memcpy(dest, element, array->element_size);
+    return 0;
+}
+
+void* array_pop(dynamic_array* array) {
+    if (array->length == 0) return nullptr;
+    --array->length;
+    return (char*)array->items + (array->length * array->element_size);
+}
 
 arena mem;
 

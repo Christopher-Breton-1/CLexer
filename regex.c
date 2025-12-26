@@ -11,15 +11,15 @@
 #include "utils.h"
 
 
-void print_postfix(const char_array* postfix) {
+void print_postfix(const dynamic_array* postfix) {
     char printop[16];
     for (int i = 0; i < postfix->length; ++i) {
         bool operator = true;
-        const ASCII_CHAR current = postfix->items[i];
+        const ASCII_CHAR current = ((ASCII_CHAR*)postfix->items)[i];
         const uint8_t utf8_bytes = utf8_len_table[current];
         if (utf8_bytes > 1) {
             for (uint8_t j = 0; j < utf8_bytes; ++j) {
-                printf("%02X, ", postfix->items[i+j]);
+                printf("%02X, ", ((ASCII_CHAR*)postfix->items)[i+j]);
             }
             i += utf8_bytes-1;
             continue;
@@ -65,7 +65,7 @@ void print_postfix(const char_array* postfix) {
         }
 
         if (!operator)
-            printf("%02X, ", postfix->items[i]);
+            printf("%02X, ", ((ASCII_CHAR*)postfix->items)[i]);
         else
             printf("%s, ", printop);
     }
@@ -77,16 +77,14 @@ bool re_match(const char* re_string, const char* input, const size_t input_size)
     //
     // if (va_arg(args, bool)) match_bytes = true;
 
-    char_array postfix;
+    dynamic_array postfix;
     size_t re_string_size = strlen(re_string);
     if (!re_string_size) re_string_size = 1;
-    if (!mem_arena_initialized()) init_mem_arena(re_string_size*1024); // kind of arbitrary at the moment
+    if (!mem_arena_initialized()) init_mem_arena(re_string_size*1024); // kind of arbitrary at the moment TODO figure this out or use dynamic alloc.
     const int err = parse_re_string(re_string, &postfix);
     if (err) return false;
 
     NFA nfa;
-    nfa.exception_frag_size = 0;
-    nfa.exception_fragments = (NFA_FRAGMENT[256]){0};
     postfix_to_nfa(&postfix, &nfa);
     const bool output = nfa_simulate(&nfa, (ASCII_CHAR*)input, input_size);
     destroy_arena();
@@ -94,7 +92,7 @@ bool re_match(const char* re_string, const char* input, const size_t input_size)
 }
 
 int re_compile_nfa(const char* re_string, NFA* output_nfa) {
-    char_array postfix;
+    dynamic_array postfix;
     size_t re_string_size = strlen(re_string);
     if (!re_string_size) re_string_size = 1;
     if (!mem_arena_initialized()) init_mem_arena(re_string_size*1024); // kind of arbitrary at the moment
@@ -110,7 +108,7 @@ bool re_match_compiled_nfa(const NFA* nfa, const ASCII_CHAR* input, const size_t
 }
 
 int re_compile(const char* re_string, DFA* output_dfa) {
-    char_array postfix;
+    dynamic_array postfix;
     size_t re_string_size = strlen(re_string);
     if (!re_string_size) re_string_size = 1;
     if (!mem_arena_initialized()) init_mem_arena(re_string_size*1024); // kind of arbitrary at the moment

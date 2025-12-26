@@ -35,8 +35,9 @@ typedef unsigned char ASCII_CHAR;
 typedef struct {
     size_t capacity;
     size_t length;
-    unsigned char* items;
-} char_array;
+    size_t element_size;
+    void* items;
+} dynamic_array;
 
 static constexpr unsigned char OP_CHAR_BASE_MAP[256] = {
     ['*']  = RE_OP_KLEENE_STAR,
@@ -72,15 +73,17 @@ static constexpr uint8_t utf8_len_table[256] = {
 // static uint32_t unicode_code_point(char* bytes) {
 //
 // }
+dynamic_array* init_dynamic_array(size_t n, size_t element_size);
 
-char_array* init_char_array(size_t n);
+nullptr_t free_array(dynamic_array* array);
 
-// nullptr_t free_char_array(char_array* input);
+void free_many_arrays(const dynamic_array* arrays);
+
 //
-// int expand_array(char_array* arr, size_t new_cap);
+int expand_array(dynamic_array* array, size_t new_cap);
 
-int push_byte(unsigned char byte, char_array* byte_array);
-
+int array_push(const void* element, dynamic_array* array);
+void* array_pop(dynamic_array* array);
 // int push_n_bytes_lookbehind(char_array* output_array, const size_t start, const size_t end);
 
 typedef struct {

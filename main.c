@@ -8,7 +8,7 @@
 #include "regex.h"
 
 int main(void) {
-    const char *input = "('(![']|\\\\')*')|(\"(![\"]|\\\\\")*\")"; //str
+    // const char *input = "('(![']|\\\\')*')|(\"(![\"]|\\\\\")*\")"; //str
     // const char *input = "[0-9]+(_[0-9]+)*"; //int
     // const char *input = "([0-9]+(_[0-9]+)*)*.[0-9]+"; //float
     // const char *input = "\\*\\*|[=+\\-/*%]"; // arithmetic operators
@@ -22,9 +22,9 @@ int main(void) {
          // "((a[b-d]+c)*|¬(t!u)[0-9]+(±|=)*)(foo|bar|baz)*";
            // "([a-zA-Z]![A-z0-9😊]+)?(((x*y+z?)![w])+h(i(j(k?))))+|";
 
-    // const char *input = "![a]*"; //what? figure out why nfa simulate is not ok. Check postfix
-    // const ASCII_CHAR* input_str = "abc1yzu";
-    const ASCII_CHAR* input_str = "'hello alfred my friend'";
+    const char *input = "![abc]+"; //what? figure out why nfa simulate is not ok. Check postfix
+    const ASCII_CHAR* input_str = "da";
+    // const ASCII_CHAR* input_str = "'hello alfred my friend'";
 
     const size_t input_size = strlen((char*)input_str);
     if (re_match(input, (char*)input_str, input_size)) {

@@ -61,7 +61,7 @@ typedef struct {
 
 
 
-int postfix_to_nfa(const char_array* postfix, NFA* output_nfa); // MYT
+int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa); // MYT
 
 DFA* init_DFA();
 void free_DFA(DFA* dfa);
