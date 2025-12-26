@@ -14,7 +14,7 @@ int main(void) {
     // const char *input = "\\*\\*|[=+\\-/*%]"; // arithmetic operators
     // const char *input = "&& |\\|\\||[=+\\-/*%]"; // boolean/logical/relational operators
     // const char *input = "[ \t\r\f\n]+"; // whitespace
-    // const char *input = "([_a-zA-Z]+([_a-zA-Z0-9])*)"; // id - LIMITED to ascii
+    const char *input = "([_a-zA-Z]+([_a-zA-Z0-9])*)"; // id - LIMITED to ascii
 
     // const char *input = "(a|b)+c[0-9]+(x|y)?z(![j])*"; //what? figure out why nfa simulate is not ok. Check postfix
     // const char *input = "(a|b)+c[0-9]+(x|y)?z([j])*"; //what? figure out why nfa simulate is not ok. Check postfix
@@ -22,8 +22,8 @@ int main(void) {
          // "((a[b-d]+c)*|¬(t!u)[0-9]+(±|=)*)(foo|bar|baz)*";
            // "([a-zA-Z]![A-z0-9😊]+)?(((x*y+z?)![w])+h(i(j(k?))))+|";
 
-    const char *input = "![abc]+"; //what? figure out why nfa simulate is not ok. Check postfix
-    const ASCII_CHAR* input_str = "da";
+    // const char *input = "![abc]*";
+    const ASCII_CHAR* input_str = "aBCd_efg19920";
     // const ASCII_CHAR* input_str = "'hello alfred my friend'";
 
     const size_t input_size = strlen((char*)input_str);
