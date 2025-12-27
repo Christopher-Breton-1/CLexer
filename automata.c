@@ -940,12 +940,15 @@ int dfa_minimize(DFA* dfa) {
     // Partition refinement
     while (true) {
         const size_t last_partitions_buffer_length = partitions_buffer->length;
+        // go through every partition...
+        for (size_t i = 0; i < partitions_buffer->length; ++i) {
 
+        }
         if (last_partitions_buffer_length == partitions_buffer->length) break;
     }
 
-    // Create new states based on new partitions (if there are any new partitions)
-    if (partitions_buffer->length > 2) {
+    // Create new states based on new partitions (if the new dfa is different from the initial one)
+    if (partitions_buffer->length != dfa->n_states) {
         // Initialize new memory for the new dfa states
         DFA_STATE* new_dfa_states = malloc(sizeof(DFA_STATE) * partitions_buffer->length);
         if (!new_dfa_states) {
@@ -953,11 +956,95 @@ int dfa_minimize(DFA* dfa) {
             goto DFA_MINIMIZE_END;
         }
 
-    }
+        // Find new start state and ensure its position at idx 0 of the partition buffer
+        for (size_t i = 0; i < partitions_buffer->length; ++i) {
+            const dynamic_array* current_partition = &((dynamic_array*)partitions_buffer->items)[i];
+            for (size_t array_idx = 0; array_idx < current_partition->length; ++array_idx) {
+                if (((uint16_t*)current_partition->items)[array_idx] == 0) {
+                    // If the start group is not at index 0, make it so
+                    if (i != 0) {
+                        const dynamic_array tmp = ((dynamic_array*)partitions_buffer)[0];
+                        ((dynamic_array*)partitions_buffer->items)[0] = *current_partition;
+                        ((dynamic_array*)partitions_buffer->items)[i] = tmp;
+                        goto MINIMIZE_START_STATE_FOUND;
+                    }
+                }
+            }
+        }
+        MINIMIZE_START_STATE_FOUND:
 
-DFA_MINIMIZE_END:
+        // Make a correspondance array to more easily find the correspondance between old dfa states and the partition groups
+        int16_t* partition_correspondance = malloc(dfa->n_states*sizeof(int16_t));
+        if (!partition_correspondance) {
+            free(new_dfa_states);
+            ret = -1;
+            goto DFA_MINIMIZE_END;
+        }
+
+        // Initialize empty states
+        for (size_t i = 0; i < partitions_buffer->length; ++i) {
+            // Check if states are accepting or not and fill in the partition correspondance
+            bool is_accepting = false;
+            const dynamic_array* current_partition = &((dynamic_array*)partitions_buffer->items)[i];
+            for (size_t j = 0; j < current_partition->length; ++j) {
+                const uint16_t current_dfa_state = ((uint16_t*)current_partition->items)[j];
+                if (dfa->states[current_dfa_state].accepting) {
+                    is_accepting = true;
+                }
+                partition_correspondance[current_dfa_state] = (int16_t)i;
+            }
+            new_dfa_states[i] = (DFA_STATE){nullptr, is_accepting};
+        }
+
+        // Go through the partitions, set the new state's transitions
+        for (size_t i = 0; i < partitions_buffer->length; ++i) {
+            const dynamic_array* current_partition = &((dynamic_array*)partitions_buffer->items)[i];
+            // Initialize new transitions
+            int16_t* new_transitions = malloc(sizeof(int16_t)*256);
+            if (!new_transitions) {
+                goto FREE_STATE_TRANSITIONS_ON_FAILURE;
+            }
+            memset(new_transitions, -1, sizeof(int16_t));
+            // Assign -1 initialized transitions to new start state
+            new_dfa_states[i].transitions = new_transitions;
+
+            // Go through each state in the partition group, and correspond their transition destination states to the new group.
+            for (size_t state_idx = 0; state_idx < current_partition->length; ++state_idx) {
+                const uint16_t current_state = ((uint16_t*)current_partition->items)[state_idx];
+                for (uint8_t ch = 0; ch < 256; ++ch) {
+                    const uint16_t old_next = dfa->states[current_state].transitions[ch];
+                    new_dfa_states[i].transitions[ch] = partition_correspondance[old_next];
+                }
+            }
+        }
+        // Free partition correspondance array for it is no longer needed
+        free(partition_correspondance);
+
+        // For each old dfa state, free its transitions
+        for (uint16_t i = 0; i < dfa->n_states; ++i) {
+            free(dfa->states[i].transitions);
+        }
+        // Free old states
+        free(dfa->states);
+        dfa->n_states = (uint16_t)partitions_buffer->length; // Assign dfa.n_states to the new number of states
+        dfa->states = new_dfa_states; // Replace the old states with the new ones
+
+        goto DFA_MINIMIZE_END;
+
+        FREE_STATE_TRANSITIONS_ON_FAILURE: // failure case to avoid repetition in frees above
+        free(partition_correspondance);
+        for (size_t i = 0; i < partitions_buffer->length; ++i) { // New dfa states size is the same as partitions buffer length
+            free(new_dfa_states[i].transitions); // Ok to free nullptr if a transition hasn't been initialized yet.
+        }
+        free(new_dfa_states);
+        ret = -1;
+        // goto DFA_MINIMIZE_END; no need for goto at the moment. Just fall through. Could be needed if code is added after
+    } //  else: Same number of states as initial dfa so it is identical. Exit here and leave the dfa unchanged
+
+    DFA_MINIMIZE_END:
     for (size_t i = 0; i < partitions_buffer->length; ++i) {
-        free_array(((dynamic_array**)partitions_buffer->items)[i]);
+        dynamic_array* current_partition = &((dynamic_array*)partitions_buffer->items)[i];
+        free_array(current_partition);
     }
     free_queue(partitions_buffer);
     return ret;

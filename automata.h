@@ -58,7 +58,6 @@ typedef struct {
 typedef struct {
     uint16_t n_states;
     DFA_STATE* states;
-
 } DFA;
 
 
