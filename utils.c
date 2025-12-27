@@ -15,6 +15,71 @@
 #include <stdio.h>
 #include <string.h>
 
+queue* init_queue(const size_t n, const size_t element_size) {
+    queue* output = malloc(sizeof(queue));
+    if (!output) return nullptr;
+
+    output->items = malloc(n*element_size);
+    if (!output->items) {
+        free(output);
+        return nullptr;
+    }
+
+    output->capacity = n;
+    output->length = 0;
+    output->element_size = element_size;
+    output->start_idx = 0;
+    output->end_idx = 0; // Initialize ptr_end at ptr_start since queue is empty
+
+    return output;
+}
+
+int expand_queue(queue* q, const size_t new_capacity) {
+    void* tmp = malloc(new_capacity*q->element_size);
+    if (!tmp) return -1;
+
+    for (size_t i = 0; i < q->length; i++) {
+        memcpy((char*)tmp + i * q->element_size,
+               (char*)q->items + ((q->start_idx + i) % q->capacity) * q->element_size,
+               q->element_size);
+    }
+    free(q->items);
+
+    q->items = tmp;
+    q->capacity = new_capacity;
+    q->start_idx = 0;
+    q->end_idx = q->length;
+    return 0;
+}
+
+int enqueue(const void* item, queue* q) {
+    if (q->length == q->capacity) {
+        if (expand_queue(q, q->capacity*2) != 0) return -1;
+    }
+    assert(q->length < q->capacity);
+    assert(q->length == 0 || q->start_idx != q->end_idx);
+    memcpy((char*)q->items + q->end_idx * q->element_size, item, q->element_size);
+    q->end_idx = (q->end_idx + 1) % q->capacity;
+    q->length++;
+    return 0;
+}
+
+void* dequeue(queue* q) {
+    if (q->length == 0) return nullptr;
+    q->length--;
+    return (char*)q->items+q->start_idx*q->element_size;
+}
+
+void free_queue(queue* q) {
+    free(q->items);
+    q->items = nullptr;
+    q->length = 0;
+    q->capacity = 0;
+    q->element_size = 0;
+    q->start_idx = 0;
+    q->end_idx = 0;
+    free(q);
+}
 
 dynamic_array* init_dynamic_array(const size_t n, const size_t element_size) {
     dynamic_array* output = malloc(sizeof(dynamic_array));
@@ -37,7 +102,7 @@ nullptr_t free_array(dynamic_array* array) {
     array->length = 0;
     array->element_size = 0;
     free(array);
-    return nullptr;
+    return nullptr; // TODO not necessary. Could be void return.
 }
 
 void free_many_arrays(const dynamic_array* arrays) {
@@ -48,12 +113,9 @@ void free_many_arrays(const dynamic_array* arrays) {
 
 int expand_array(dynamic_array* array, const size_t new_cap) {
     void* tmp = realloc(array->items, new_cap*array->element_size);
-    if (tmp) {
-        array->items = tmp;
-        array->capacity = new_cap;
-    } else {
-        return -1;
-    }
+    if (!tmp) return -1;
+    array->items = tmp;
+    array->capacity = new_cap;
     return 0;
 }
 
@@ -70,7 +132,7 @@ int array_push(const void* element, dynamic_array* array) {
 void* array_pop(dynamic_array* array) {
     if (array->length == 0) return nullptr;
     --array->length;
-    return (char*)array->items + (array->length * array->element_size);
+    return (char*)array->items + array->length * array->element_size;
 }
 
 arena mem;

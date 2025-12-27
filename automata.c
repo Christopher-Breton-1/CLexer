@@ -644,7 +644,7 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
             break;
         }
     }
-    array_push(&initial_dfa_state, dfa_states_array); // TODO free initial state transitions here?
+    array_push(&initial_dfa_state, dfa_states_array);
     dfa_bytes += sizeof(DFA_STATE) + 256*sizeof(int16_t);
     assert(dfa_bytes <= MAX_DFA_SIZE_BYTES);
 
@@ -830,7 +830,7 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
                             break;
                         }
                     }
-                    array_push(&new_state, dfa_states_array); // TODO: free current_state_transitions here? since array_push copies the data. It copies the pointer so DON'T free.
+                    array_push(&new_state, dfa_states_array);
                     assert(dfa_bytes <= MAX_DFA_SIZE_BYTES); // TODO replace with actual runtime check
                 }
 
@@ -881,8 +881,87 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
     goto FREE_DFA_BUFFERS;
 }
 
+// in place dfa minimization using partition refinement
+int dfa_minimize(DFA* dfa) {
+    int ret = 0;
+    // Initialize partitions buffer queue
+    queue* partitions_buffer = init_queue(dfa->n_states, sizeof(dynamic_array*));
+    uint16_t n_accepting = 0;
+    uint16_t n_non_accepting = 0;
 
-void dfa_minimize(){}
+    // Get the number of accepting and non-accepting states
+    for (uint16_t i = 0; i < dfa->n_states; ++i) {
+        if (dfa->states[i].accepting) {
+            n_accepting++;
+        } else {
+            n_non_accepting++;
+        }
+    }
+
+    // Initialize memory for the initial non-accepting group, if any
+    dynamic_array* non_accepting_group = nullptr;
+    if (n_non_accepting > 0) {
+        non_accepting_group = init_dynamic_array(n_non_accepting, sizeof(uint16_t));
+        if (!non_accepting_group) return -1;
+    }
+
+    // Initialize memory for accepting group. There should always be at least one accepting state.
+    dynamic_array* accepting_group = init_dynamic_array(n_accepting, sizeof(uint16_t));
+    if (!accepting_group) {
+        free_array(non_accepting_group); // Ok to free nullptr if n_non_accepting is 0
+        return -1;
+    }
+
+    // Initialize the initial partitions to the accepting and non-accepting states.
+    for (uint16_t i = 0; i < dfa->n_states; ++i) {
+        if (dfa->states[i].accepting) {
+            array_push(&i, accepting_group);
+        } else {
+            // No need for checks
+            // If there are no non-accepting states then this condition will never be entered
+            array_push(&i, non_accepting_group);
+        }
+    }
+
+    // Enqueue initial partitions
+    if (n_non_accepting > 0) {
+        if (enqueue((void*)&non_accepting_group, partitions_buffer) != 0) {
+            free(non_accepting_group);
+            free(accepting_group);
+            return -1;
+        }
+    }
+    if (enqueue((void*)&accepting_group, partitions_buffer) != 0) {
+        free(non_accepting_group);
+        free(accepting_group);
+        return -1;
+    }
+
+    // Partition refinement
+    while (true) {
+        const size_t last_partitions_buffer_length = partitions_buffer->length;
+
+        if (last_partitions_buffer_length == partitions_buffer->length) break;
+    }
+
+    // Create new states based on new partitions (if there are any new partitions)
+    if (partitions_buffer->length > 2) {
+        // Initialize new memory for the new dfa states
+        DFA_STATE* new_dfa_states = malloc(sizeof(DFA_STATE) * partitions_buffer->length);
+        if (!new_dfa_states) {
+            ret = -1;
+            goto DFA_MINIMIZE_END;
+        }
+
+    }
+
+DFA_MINIMIZE_END:
+    for (size_t i = 0; i < partitions_buffer->length; ++i) {
+        free_array(((dynamic_array**)partitions_buffer->items)[i]);
+    }
+    free_queue(partitions_buffer);
+    return ret;
+}
 
 void save_to_disk(){} //save minimized dfa to disk
 void load_from_disk(){} //load minimized dfa from disk

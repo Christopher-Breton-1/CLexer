@@ -56,7 +56,7 @@ typedef struct {
 } NFA;
 
 typedef struct {
-    size_t n_states;
+    uint16_t n_states;
     DFA_STATE* states;
 
 } DFA;
@@ -70,6 +70,7 @@ void free_DFA(DFA* dfa);
 
 int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa);
 // int multi_nfa_to_dfa(NFA* nfas, size_t n_nfas, int16_t* token_ids, DFA* output_dfa); // powerset
+int dfa_minimize(DFA* dfa);
 
 void save_to_disk(); //save minimized dfa to disk
 void load_from_disk(); //load minimized dfa from disk

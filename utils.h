@@ -39,6 +39,15 @@ typedef struct {
     void* items;
 } dynamic_array;
 
+typedef struct {
+    size_t capacity;
+    size_t length;
+    size_t element_size;
+    void* items;
+    size_t start_idx;
+    size_t end_idx;
+} queue;
+
 static constexpr unsigned char OP_CHAR_BASE_MAP[256] = {
     ['*']  = RE_OP_KLEENE_STAR,
     ['+']  = RE_OP_PLUS,
@@ -73,18 +82,17 @@ static constexpr uint8_t utf8_len_table[256] = {
 // static uint32_t unicode_code_point(char* bytes) {
 //
 // }
+
+queue* init_queue(size_t n, size_t element_size);
+int enqueue(const void* item, queue* q);
+void* dequeue(queue* q);
+void free_queue(queue* q);
+
 dynamic_array* init_dynamic_array(size_t n, size_t element_size);
-
 nullptr_t free_array(dynamic_array* array);
-
 void free_many_arrays(const dynamic_array* arrays);
-
-//
-int expand_array(dynamic_array* array, size_t new_cap);
-
 int array_push(const void* element, dynamic_array* array);
 void* array_pop(dynamic_array* array);
-// int push_n_bytes_lookbehind(char_array* output_array, const size_t start, const size_t end);
 
 typedef struct {
     bool initialized;
