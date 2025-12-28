@@ -68,8 +68,10 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa); // MYT
 DFA* init_DFA();
 void free_DFA(DFA* dfa);
 
+int combine_nfas_for_tokenization(NFA* nfas, size_t n_nfas, NFA* combined_nfa, dynamic_array* accept_nfa_correspondance);
+
 int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa);
-// int multi_nfa_to_dfa(NFA* nfas, size_t n_nfas, int16_t* token_ids, DFA* output_dfa); // powerset
+// int combined_nfa_to_dfa(NFA* combined_nfa, dynamic_array* accept_nfa_correspondance, DFA* output_dfa); // powerset
 int dfa_minimize(DFA* dfa);
 
 void save_to_disk(); //save minimized dfa to disk

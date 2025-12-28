@@ -414,9 +414,6 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
     return 0;
 }; // MYT
 
-//combine multiple nfas together through unions. Need to keep track of which is which somehow for later token emission (know which one matched) Should be simple enough by tagging the nfas.
-// void combine_nfas(NFA* nfas, NFA* output_nfa){}
-
 bool nfa_match(const NFA* nfa, const TRANSITION* transition, const ASCII_CHAR* byte) { // NOLINT(*-no-recursion)
     switch (transition->type) {
         case EPSILON:
@@ -450,29 +447,20 @@ bool nfa_match(const NFA* nfa, const TRANSITION* transition, const ASCII_CHAR* b
 }
 
 /*
- * Combine multiple NFAs through unions into one NFA with multiple accepting states corresponding to the indices of
- * the NFAs in the nfas array parameter. Each input NFA of this array should be an output of the postfix_to_nfa function.
- * Do not try to combine NFAs that are the product of this function - tokenization results will not be what is expected.
- * combined_nfa and accept_nfa_correspondance are subsequently freed by the follow-up functions, so the parameter passed should
- * be a non-initialized NFA pointer and a non-initialized dynamic array pointer, respectively.
+  Combine multiple NFAs through unions into one NFA with multiple accepting states corresponding to the indices of
+  the NFAs in the nfas array parameter. Each input NFA of this array should be an output of the postfix_to_nfa function.
+  Do not try to combine NFAs that are the product of this function - tokenization results will not be what is expected.
+  combined_nfa and accept_nfa_correspondance should be zero/null-initialized by the caller.
  */
-int combine_nfas_for_tokenization(NFA* nfas, size_t n_nfas, NFA* combined_nfa, dynamic_array* accept_nfa_correspondance) {
-
-    // Correspondance map to keep track of which accepting states correspond to which nfa idx in the nfas array.
-    accept_nfa_correspondance = init_dynamic_array(n_nfas, sizeof(uint16_t));
-    if (!accept_nfa_correspondance) return -1;
-
-    combined_nfa = malloc(sizeof(NFA));
-    if (!combined_nfa) {
-        free_array(accept_nfa_correspondance);
-        return -1;
-    }
+int combine_nfas_for_tokenization(NFA* nfas, const size_t n_nfas, NFA* combined_nfa, dynamic_array* accept_nfa_correspondance) {
 
     uint16_t n_total_states = 1; // Add one state only - a new start state
     uint16_t n_total_transitions = n_nfas; // n_nfas new epsilon transitions.
+    uint16_t n_total_exception_fragments = 0;
     for (size_t i = 0; i < n_nfas; ++i) {
         n_total_states += nfas[i].n_states;
         n_total_transitions += nfas[i].n_transitions;
+        n_total_exception_fragments += nfas[i].exception_frag_size;
     }
 
     NFA_STATE* new_states = malloc(n_total_states*sizeof(NFA_STATE));
@@ -488,9 +476,96 @@ int combine_nfas_for_tokenization(NFA* nfas, size_t n_nfas, NFA* combined_nfa, d
         free(new_states);
         return -1;
     }
+    NFA_FRAGMENT* new_exception_fragments = malloc(n_total_exception_fragments*sizeof(NFA_FRAGMENT));
+    if (!new_exception_fragments) {
+        free_array(accept_nfa_correspondance);
+        free(combined_nfa);
+        free(new_states);
+        free(new_transitions);
+        return -1;
+    }
 
-    // TODO need to keep track of exception fragments as well later on...
+    // TODO need to keep track of exception fragments as well later on... probably after I fill up the new states.
 
+
+
+    // set new start state at index 0 of the states array, with its transitions also starting at 0.
+    new_states[0] = (NFA_STATE){
+        .n_transitions = n_nfas,
+        .transitions_start = 0,
+    };
+
+
+    uint16_t transitions_offset = n_nfas;
+    uint16_t states_offset = 1;
+    uint16_t exception_fragment_offset = 0;
+
+    for (size_t i = 0; i < n_nfas; ++i) {
+        const uint16_t current_nfa_start_idx = nfas[i].start_state + states_offset;
+        for (size_t s = 0; s < nfas[i].n_states; ++s) {
+            new_states[states_offset + s] = (NFA_STATE){
+                .transitions_start = nfas[i].states[s].transitions_start + transitions_offset,
+                .n_transitions = nfas[i].states[s].n_transitions
+            };
+            if (nfas[i].states[s].accepting) {
+                ((uint16_t*)accept_nfa_correspondance->items)[i] = states_offset + s;
+            }
+        }
+        for (size_t t = 0; t < nfas[i].n_transitions; ++t) {
+            if (nfas[i].transitions[t].type == ANY_EXCEPT) {
+                const uint16_t old_frag_idx = (nfas[i].transitions[t].max << 8) | nfas[i].transitions[t].min;
+                const uint16_t new_frag_idx = old_frag_idx + exception_fragment_offset;
+                nfas[i].transitions[t].min = new_frag_idx & 0x00ff;
+                nfas[i].transitions[t].max = new_frag_idx >> 8;
+            }
+            new_transitions[transitions_offset + t] = (TRANSITION){
+                .type = nfas[i].transitions[t].type,
+                .min = nfas[i].transitions[t].min,
+                .max = nfas[i].transitions[t].max,
+                .next = nfas[i].transitions[t].next + states_offset
+            };
+        }
+        for (size_t f = 0; f < nfas[i].exception_frag_size; ++f) {
+            new_exception_fragments[f + exception_fragment_offset] = (NFA_FRAGMENT){
+                .start = nfas[i].exception_fragments[f].start + states_offset,
+                .accept = nfas[i].exception_fragments[f].accept + states_offset
+            };
+        }
+
+        new_transitions[i] = (TRANSITION){
+            .type = EPSILON,
+            .min = -1,
+            .max = -1,
+            .next = current_nfa_start_idx
+        };
+
+        states_offset += nfas[i].n_states;
+        transitions_offset += nfas[i].n_transitions;
+        exception_fragment_offset += nfas[i].exception_frag_size;
+    }
+
+    combined_nfa->start_state = 0;
+    combined_nfa->states = new_states;
+    combined_nfa->n_states = n_total_states;
+    combined_nfa->transitions = new_transitions;
+    combined_nfa->n_transitions = n_total_transitions;
+    combined_nfa->exception_fragments = new_exception_fragments;
+    combined_nfa->exception_frag_size = n_total_exception_fragments;
+
+    // Free old nfas
+    for (size_t i = 0; i < n_nfas; ++i) {
+        free(nfas[i].states);
+        nfas[i].states = nullptr;
+        free(nfas[i].transitions);
+        nfas[i].transitions = nullptr;
+        free(nfas[i].exception_fragments);
+        nfas[i].exception_fragments = nullptr;
+        nfas[i].n_states = 0;
+        nfas[i].n_transitions = 0;
+        nfas[i].exception_frag_size = 0;
+        nfas[i].start_state = 0;
+        // Caller responsible for freeing the nfa ptr itself if dynamically allocated.
+    }
     return 0;
 }
 
