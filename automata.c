@@ -61,12 +61,14 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE start;
                     start.n_transitions = 1;
                     start.transitions_start = (int32_t)current_transition_idx;
+                    start.accepting = false;
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
                     NFA_STATE accept;
                     accept.n_transitions = 0;
                     accept.transitions_start = -1;
+                    accept.accepting = false;
                     f.accept = current_state_idx;
                     states[current_state_idx++] = accept;
 
@@ -101,6 +103,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE start;
                     start.n_transitions = 2;
                     start.transitions_start = (int32_t)current_transition_idx;
+                    start.accepting = false;
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
@@ -131,7 +134,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE accept;
                     accept.n_transitions = 0;
                     accept.transitions_start = -1;
-
+                    accept.accepting = false;
                     f.accept = current_state_idx;
                     states[current_state_idx++] = accept;
 
@@ -160,6 +163,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE accept;
                     accept.n_transitions = 0;
                     accept.transitions_start = -1;
+                    accept.accepting = false;
                     f.accept = current_state_idx;
                     states[current_state_idx++] = accept;
 
@@ -173,6 +177,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE start;
                     start.n_transitions = 2;
                     start.transitions_start = (int32_t)current_transition_idx;
+                    start.accepting = false;
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
@@ -211,6 +216,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE accept;
                     accept.n_transitions = 0;
                     accept.transitions_start = -1;
+                    accept.accepting = false;
                     f.accept = current_state_idx;
                     states[current_state_idx++] = accept;
 
@@ -224,6 +230,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE start;
                     start.n_transitions = 1;
                     start.transitions_start = (int32_t)current_transition_idx;
+                    start.accepting = false;
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
@@ -242,6 +249,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE start;
                     start.n_transitions = 2;
                     start.transitions_start = (int32_t)current_transition_idx;
+                    start.accepting = false;
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
@@ -253,6 +261,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE accept;
                     accept.n_transitions = 0;
                     accept.transitions_start = -1;
+                    accept.accepting = false;
                     f.accept = current_state_idx;
 
                     TRANSITION e2;
@@ -279,12 +288,14 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE start;
                     start.n_transitions = 1;
                     start.transitions_start = (int32_t)current_transition_idx;
+                    start.accepting = false;
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
                     NFA_STATE accept;
                     accept.n_transitions = 0;
                     accept.transitions_start = -1;
+                    accept.accepting = false;
                     f.accept = current_state_idx;
                     states[current_state_idx++] = accept;
 
@@ -303,6 +314,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE start;
                     start.n_transitions = 1;
                     start.transitions_start = (int32_t)current_transition_idx;
+                    start.accepting = false;
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
@@ -316,6 +328,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE accept;
                     accept.transitions_start = -1;
                     accept.n_transitions = 0;
+                    accept.accepting = false;
                     f.accept = current_state_idx;
                     states[current_state_idx++] = accept;
 
@@ -326,12 +339,14 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                     NFA_STATE start;
                     start.n_transitions = 1;
                     start.transitions_start = (int32_t)current_transition_idx;
+                    start.accepting = false;
                     f.start = current_state_idx;
                     states[current_state_idx++] = start;
 
                     NFA_STATE accept;
                     accept.n_transitions = 0;
                     accept.transitions_start = -1;
+                    accept.accepting = false;
                     f.accept = current_state_idx;
 
                     TRANSITION t;
@@ -358,6 +373,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
                 NFA_STATE s;
                 s.n_transitions = 1;
                 s.transitions_start = (int32_t)current_transition_idx;
+                s.accepting = false;
                 states[current_state_idx++] = s;
 
                 TRANSITION t;
@@ -371,6 +387,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
             NFA_STATE accept;
             accept.n_transitions = 0;
             accept.transitions_start = -1;
+            accept.accepting = false;
             f.accept = current_state_idx;
             states[current_state_idx++] = accept;
 
@@ -381,10 +398,11 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
     }
 
 
-
+    NFA_FRAGMENT final_frag = frag_stack[--current_frag_idx];
 
     NFA final_nfa;
-    final_nfa.nfa = frag_stack[--current_frag_idx];
+    final_nfa.start_state = final_frag.start;
+    states[final_frag.accept].accepting = true;
     final_nfa.n_states = current_state_idx;
     final_nfa.states = states;
     final_nfa.n_transitions = current_transition_idx;
@@ -414,8 +432,8 @@ bool nfa_match(const NFA* nfa, const TRANSITION* transition, const ASCII_CHAR* b
             negated.states = nfa->states;
             negated.transitions = nfa->transitions;
             negated.n_transitions = nfa->n_transitions;
-            negated.nfa.start = nfa->exception_fragments[exception_frag_idx].start;
-            negated.nfa.accept = nfa->exception_fragments[exception_frag_idx].accept;
+            negated.start_state = nfa->exception_fragments[exception_frag_idx].start;
+            negated.states[nfa->exception_fragments[exception_frag_idx].accept].accepting = true;
 
             ASCII_CHAR sim_input[2];
             sim_input[0] = byte[0];
@@ -431,6 +449,11 @@ bool nfa_match(const NFA* nfa, const TRANSITION* transition, const ASCII_CHAR* b
     }
 }
 
+
+int combine_nfas_for_tokenization(NFA* nfas, size_t n_nfas, NFA* combined_nfa) {
+
+    return 0;
+}
 
 /*
  * const uint16_t MAX_STATES: the number of states in the NFA -> maximum possible number of states
@@ -612,7 +635,7 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
     array_push(&state_stack, arrays_buffer);
 
     // set the dfa start state
-    array_push(&nfa->nfa.start, states_scratch);
+    array_push(&nfa->start_state, states_scratch);
 
     if (epsilon_closure(nfa->n_states, nfa->states, nfa->transitions, states_scratch->items, (uint16_t*)&states_scratch->length) != 0) {
         free_many_arrays(arrays_buffer);
@@ -644,7 +667,7 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
     DFA_STATE initial_dfa_state = {initial_state_transitions, false};
 
     for (size_t i = 0; i < states_scratch->length; ++i) {
-        if (((uint16_t*)states_scratch->items)[i] == nfa->nfa.accept) {
+        if (nfa->states[((uint16_t*)states_scratch->items)[i]].accepting) {
             initial_dfa_state.accepting = true;
             break;
         }
@@ -830,7 +853,7 @@ int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa) {
                     DFA_STATE new_state = {current_state_transitions, false};
                     dfa_bytes += sizeof(DFA_STATE) + sizeof(int16_t)*256;
                     for (size_t a = 0; a < states_scratch->length; ++a) {
-                        if (((uint16_t*)states_scratch->items)[a] == nfa->nfa.accept) {
+                        if (nfa->states[((uint16_t*)states_scratch->items)[a]].accepting) {
                             new_state.accepting = true;
                             break;
                         }
@@ -1213,7 +1236,7 @@ bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input, const size_t input_si
     uint16_t* current_states = mem_ptr;
     uint16_t* next_states = current_states + nfa->n_states;
 
-    current_states[0] = nfa->nfa.start;
+    current_states[0] = nfa->start_state;
     uint16_t states_set_idx = 1;
 
     for (size_t char_idx = 0; char_idx < input_size; ++char_idx) {
@@ -1242,7 +1265,7 @@ bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input, const size_t input_si
     }
 
     for (uint16_t j = 0; j < states_set_idx; ++j) {
-        if (current_states[j] == nfa->nfa.accept) {
+        if (nfa->states[current_states[j]].accepting) {
             free(mem_ptr);
             return true;
         }

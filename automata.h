@@ -33,6 +33,7 @@ typedef struct{
 typedef struct STATE {
     uint8_t n_transitions;
     uint16_t transitions_start; //index of the start transition n the state array
+    bool accepting;
 } NFA_STATE;
 
 typedef struct {
@@ -52,7 +53,7 @@ typedef struct {
     TRANSITION* transitions;
     uint8_t exception_frag_size; // currently limited to 256
     NFA_FRAGMENT* exception_fragments;
-    NFA_FRAGMENT nfa;
+    uint16_t start_state;
 } NFA;
 
 typedef struct {

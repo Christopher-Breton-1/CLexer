@@ -38,28 +38,31 @@ int main(void) {
     DFA* dfa = init_DFA();
     re_compile(input, dfa);
 
-    // NFA nfa;
-    // re_compile_nfa(input, &nfa);
-
     if (re_match_compiled(dfa, input_str, input_size)) {
         printf("\nsuccess (dfa)");
     } else {
         printf("\nno match (dfa)");
     }
-
     dfa_minimize(dfa);
 
-    if (re_match_compiled(dfa, input_str, input_size)) {
-        printf("\nsuccess (dfa minimized)");
-    } else {
-        printf("\nno match (dfa minimized)");
-    }
+       if (re_match_compiled(dfa, input_str, input_size)) {
+           printf("\nsuccess (dfa minimized)");
+       } else {
+           printf("\nno match (dfa minimized)");
+       }
+
+    //NFA nfa
+    // re_compile_nfa(input, &nfa);
+
+
+
+
 
     // if (dfa) free_DFA(dfa);
     // dfa = nullptr;
 
 
-     // exit(0);
+     exit(0);
       constexpr size_t N = 10'000'000;
      // constexpr size_t N = 800'000'000;
      // constexpr uint64_t N = 48'000'000'000;
