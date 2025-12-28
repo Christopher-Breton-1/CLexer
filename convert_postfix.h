@@ -9,17 +9,19 @@
 #include <stdio.h>
 #include "utils.h"
 
-
-static void enqueue(const char item, dynamic_array* queue) {
-    //printf("enqueue: %02X\n", item);
+// TODO: replace with enqueue and refactor
+// Currently: naive enqueue on a stack (using dynamic array structure instead of queue).
+static void array_enqueue(const char item, dynamic_array *queue) {
+    //printf("array_enqueue: %02X\n", item);
     array_push(&item, queue);
 }
 
-// TODO use circular buffer instead of recopying elements backwards for O(1)
-static char dequeue(dynamic_array* queue) {
+// TODO: replace with dequeue and refactor
+// Currently: naive dequeue on a stack (using dynamic array structure instead of queue).
+static char array_dequeue(dynamic_array* queue) {
     assert(queue->length > 0);
     const char first = ((char*)queue->items)[0];
-    //printf("dequeue: %02X\n", first);
+    //printf("array_dequeue: %02X\n", first);
     for (size_t i = 1; i < queue->length; ++i)
         ((char*)queue->items)[i-1] = ((char*)queue->items)[i];
     --queue->length;
@@ -92,7 +94,7 @@ static int make_postfix(const dynamic_array* input, dynamic_array* queue) {
                             paren_unmatched = false;
                             break;
                         }
-                        enqueue(popped, queue);
+                        array_enqueue(popped, queue);
                     }
                     if (paren_unmatched) {
                         printf("FUCK (rparen paren unmatched)\n"); 
@@ -123,7 +125,7 @@ static int make_postfix(const dynamic_array* input, dynamic_array* queue) {
                             bracket_unmatched = false;
                             break;
                         }
-                        enqueue(popped, queue);
+                        array_enqueue(popped, queue);
                     }
                     if (bracket_unmatched) {
                         printf("FUCK (rbracket bracket unmatched)\n");
@@ -141,16 +143,16 @@ static int make_postfix(const dynamic_array* input, dynamic_array* queue) {
                         const unsigned char top = *stack_top(&stack);
                         if (top == RE_OP_LBRACKET || top == RE_OP_LPAREN) break;
                         if (precedence(top) < precedence(current)) break;
-                        enqueue(*(unsigned char*)array_pop(&stack), queue);
+                        array_enqueue(*(unsigned char*)array_pop(&stack), queue);
                     }
                     array_push(&current, &stack);
                     break;
                 default:
-                    enqueue(current, queue);
+                    array_enqueue(current, queue);
                     break;
             }
         } else {
-            enqueue(current, queue);
+            array_enqueue(current, queue);
         }
     }
 
@@ -162,7 +164,7 @@ static int make_postfix(const dynamic_array* input, dynamic_array* queue) {
             queue->capacity = 0;
             return -1;
         }
-        enqueue(op, queue);
+        array_enqueue(op, queue);
     }
 
     arena_reset_next(stack.capacity+input->capacity);

@@ -31,16 +31,16 @@ int parse_re_string(const char* input_string, dynamic_array* parsed_output) {
     constexpr ASCII_CHAR re_empty = RE_EMPTY;
     constexpr ASCII_CHAR re_op_union = RE_OP_UNION;
     constexpr ASCII_CHAR re_op_concat = RE_OP_CONCAT;
-    constexpr ASCII_CHAR re_op_escape = RE_OP_ESCAPE;
+    // constexpr ASCII_CHAR re_op_escape = RE_OP_ESCAPE;
     constexpr ASCII_CHAR re_op_any_except = RE_OP_ANY_EXCEPT;
-    constexpr ASCII_CHAR re_op_any = RE_OP_ANY;
-    constexpr ASCII_CHAR re_op_first = RE_OP_FIRST;
-    constexpr ASCII_CHAR re_op_last = RE_OP_LAST;
-    constexpr ASCII_CHAR re_op_kleene_star = RE_OP_KLEENE_STAR;
+    // constexpr ASCII_CHAR re_op_any = RE_OP_ANY;
+    // constexpr ASCII_CHAR re_op_first = RE_OP_FIRST;
+    // constexpr ASCII_CHAR re_op_last = RE_OP_LAST;
+    // constexpr ASCII_CHAR re_op_kleene_star = RE_OP_KLEENE_STAR;
     constexpr ASCII_CHAR re_op_lparen = RE_OP_LPAREN;
-    constexpr ASCII_CHAR re_op_rparen = RE_OP_RPAREN;
-    constexpr ASCII_CHAR re_op_lbracket = RE_OP_LBRACKET;
-    constexpr ASCII_CHAR re_op_rbracket = RE_OP_RBRACKET;
+    // constexpr ASCII_CHAR re_op_rparen = RE_OP_RPAREN;
+    // constexpr ASCII_CHAR re_op_lbracket = RE_OP_LBRACKET;
+    // constexpr ASCII_CHAR re_op_rbracket = RE_OP_RBRACKET;
     constexpr ASCII_CHAR re_op_range = RE_OP_RANGE;
     if (input_size == 0) {
         if (array_push(&re_empty, parsed_output) != 0)

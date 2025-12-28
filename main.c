@@ -14,7 +14,7 @@ int main(void) {
     // const char *input = "\\*\\*|[=+\\-/*%]"; // arithmetic operators
     // const char *input = "&& |\\|\\||[=+\\-/*%]"; // boolean/logical/relational operators
     // const char *input = "[ \t\r\f\n]+"; // whitespace
-    const char *input = "([_a-zA-Z]+([_a-zA-Z0-9])*)"; // id - LIMITED to ascii
+    // const char *input = "([_a-zA-Z]+([_a-zA-Z0-9])*)"; // id - LIMITED to ascii
 
     // const char *input = "(a|b)+c[0-9]+(x|y)?z(![j])*"; //what? figure out why nfa simulate is not ok. Check postfix
     // const char *input = "(a|b)+c[0-9]+(x|y)?z([j])*"; //what? figure out why nfa simulate is not ok. Check postfix
@@ -22,15 +22,16 @@ int main(void) {
          // "((a[b-d]+c)*|¬(t!u)[0-9]+(±|=)*)(foo|bar|baz)*";
            // "([a-zA-Z]![A-z0-9😊]+)?(((x*y+z?)![w])+h(i(j(k?))))+|";
 
-    // const char *input = "![abc]*";
-    const ASCII_CHAR* input_str = "aBCd_efg19920";
+    const char *input = "(abstract|assert|boolean|break|byte|case|catch|char|class|const|continue|default|do|double|else|enum|extends|final|finally|float|for|goto|if|implements|import|instanceof|int|interface|long|native|new|package|private|protected|public|return|short|static|strictfp|super|switch|synchronized|this|throw|throws|transient|try|void|volatile|while| )+";
+    // const ASCII_CHAR* input_str = "aBCd_efg19920";
     // const ASCII_CHAR* input_str = "'hello alfred my friend'";
+    const ASCII_CHAR* input_str = "if while for return int char void class public private static final abstract implements interface synchronized volatile transient instanceof boolean double float long short byte enum extends throws throw try catch finally break continue switch case default do else goto native new package protected strictfp super this assert const";
 
     const size_t input_size = strlen((char*)input_str);
     if (re_match(input, (char*)input_str, input_size)) {
-        printf("\nsuccess");
+        printf("\nsuccess (nfa)");
     } else {
-        printf("\nno match");
+        printf("\nno match (nfa)");
     }
     //
     // exit(0);
@@ -41,15 +42,25 @@ int main(void) {
     // re_compile_nfa(input, &nfa);
 
     if (re_match_compiled(dfa, input_str, input_size)) {
-        printf("\nsuccess");
+        printf("\nsuccess (dfa)");
     } else {
-        printf("\nno match");
+        printf("\nno match (dfa)");
+    }
+
+    dfa_minimize(dfa);
+
+    if (re_match_compiled(dfa, input_str, input_size)) {
+        printf("\nsuccess (dfa minimized)");
+    } else {
+        printf("\nno match (dfa minimized)");
     }
 
     // if (dfa) free_DFA(dfa);
+    // dfa = nullptr;
+
 
      // exit(0);
-      constexpr size_t N = 100'000'000;
+      constexpr size_t N = 10'000'000;
      // constexpr size_t N = 800'000'000;
      // constexpr uint64_t N = 48'000'000'000;
 
@@ -60,7 +71,11 @@ int main(void) {
      for (uint64_t i = 0; i < N; i++) {
          // re_match(input, "123_456_789");
          // result = re_match(input, "123_456_789");
+         // dfa = init_DFA();
+         // re_compile(input, dfa);
+         // dfa_minimize(dfa);
          result = re_match_compiled(dfa, input_str, input_size);
+         // free_DFA(dfa);
      }
 
 

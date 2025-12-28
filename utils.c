@@ -66,8 +66,10 @@ int enqueue(const void* item, queue* q) {
 
 void* dequeue(queue* q) {
     if (q->length == 0) return nullptr;
+    char* returned = (char*)q->items+q->start_idx*q->element_size;
+    q->start_idx = (q->start_idx + 1) % q->capacity;
     q->length--;
-    return (char*)q->items+q->start_idx*q->element_size;
+    return returned;
 }
 
 void free_queue(queue* q) {
