@@ -449,8 +449,47 @@ bool nfa_match(const NFA* nfa, const TRANSITION* transition, const ASCII_CHAR* b
     }
 }
 
+/*
+ * Combine multiple NFAs through unions into one NFA with multiple accepting states corresponding to the indices of
+ * the NFAs in the nfas array parameter. Each input NFA of this array should be an output of the postfix_to_nfa function.
+ * Do not try to combine NFAs that are the product of this function - tokenization results will not be what is expected.
+ * combined_nfa and accept_nfa_correspondance are subsequently freed by the follow-up functions, so the parameter passed should
+ * be a non-initialized NFA pointer and a non-initialized dynamic array pointer, respectively.
+ */
+int combine_nfas_for_tokenization(NFA* nfas, size_t n_nfas, NFA* combined_nfa, dynamic_array* accept_nfa_correspondance) {
 
-int combine_nfas_for_tokenization(NFA* nfas, size_t n_nfas, NFA* combined_nfa) {
+    // Correspondance map to keep track of which accepting states correspond to which nfa idx in the nfas array.
+    accept_nfa_correspondance = init_dynamic_array(n_nfas, sizeof(uint16_t));
+    if (!accept_nfa_correspondance) return -1;
+
+    combined_nfa = malloc(sizeof(NFA));
+    if (!combined_nfa) {
+        free_array(accept_nfa_correspondance);
+        return -1;
+    }
+
+    uint16_t n_total_states = 1; // Add one state only - a new start state
+    uint16_t n_total_transitions = n_nfas; // n_nfas new epsilon transitions.
+    for (size_t i = 0; i < n_nfas; ++i) {
+        n_total_states += nfas[i].n_states;
+        n_total_transitions += nfas[i].n_transitions;
+    }
+
+    NFA_STATE* new_states = malloc(n_total_states*sizeof(NFA_STATE));
+    if (!new_states) {
+        free_array(accept_nfa_correspondance);
+        free(combined_nfa);
+        return -1;
+    }
+    TRANSITION* new_transitions = malloc(n_total_transitions*sizeof(TRANSITION));
+    if (!new_transitions) {
+        free_array(accept_nfa_correspondance);
+        free(combined_nfa);
+        free(new_states);
+        return -1;
+    }
+
+    // TODO need to keep track of exception fragments as well later on...
 
     return 0;
 }
