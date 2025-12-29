@@ -36,9 +36,9 @@ typedef struct STATE {
     bool accepting;
 } NFA_STATE;
 
-typedef struct {
+typedef struct  {
     int16_t* transitions;
-    bool accepting; // maybe replace this with a bitset in the dfa struct
+    dynamic_array* token_correspondance; // Nullptr if state is not accepting. Can have multiple. Only useful for lexing purposes or for generally tracking which initial pattern(s) matched a given input. Bitset since I don't expect there to be thousands of input regexes? Dynamic array manages the bitset
 } DFA_STATE;
 
 typedef struct {
@@ -71,7 +71,7 @@ void free_DFA(DFA* dfa);
 int combine_nfas_for_tokenization(NFA* nfas, size_t n_nfas, NFA* combined_nfa, dynamic_array* accept_nfa_correspondance);
 
 int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa);
-// int combined_nfa_to_dfa(NFA* combined_nfa, dynamic_array* accept_nfa_correspondance, DFA* output_dfa); // powerset
+int combined_nfa_to_dfa(const NFA* combined_nfa, size_t n_nfas, dynamic_array* accept_nfa_correspondance, DFA* output_dfa); // powerset
 int dfa_minimize(DFA* dfa);
 
 void save_to_disk(); //save minimized dfa to disk

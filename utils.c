@@ -98,6 +98,7 @@ dynamic_array* init_dynamic_array(const size_t n, const size_t element_size) {
 }
 
 nullptr_t free_array(dynamic_array* array) {
+    if (array == nullptr) return nullptr; // Ok to free nullptr, just return early without doing anything.
     free(array->items);
     array->items = nullptr;
     array->capacity = 0;
@@ -129,6 +130,26 @@ int array_push(const void* element, dynamic_array* array) {
     char* dest = (char*)array->items + array->length++*array->element_size;
     memcpy(dest, element, array->element_size);
     return 0;
+}
+
+/*
+ * Merges two arrays together.
+ * Frees the second array.
+ * the first array (param array a) contains the content of both arrays: a.items + b.items in that order
+ * at the end of the function on success.
+ * The two arrays must have equivalent element sized.
+ * On fail, -1 is returned and the arrays are left unchanged, and no arrays are freed.
+ */
+int merge_arrays(dynamic_array* a, dynamic_array* b) {
+    if (a->element_size != b->element_size) return -1;
+    void* tmp = realloc(a->items, (a->length + b->length)*a->element_size);
+    if (tmp) {
+        memcpy(a->items + a->length, b->items, b->length*b->element_size);
+        a->items = tmp;
+        free_array(b);
+        return 0;
+    }
+    return -1;
 }
 
 void* array_pop(dynamic_array* array) {

@@ -93,6 +93,7 @@ nullptr_t free_array(dynamic_array* array);
 void free_many_arrays(const dynamic_array* arrays);
 int array_push(const void* element, dynamic_array* array);
 void* array_pop(dynamic_array* array);
+int merge_arrays(dynamic_array* a, dynamic_array* b);
 
 typedef struct {
     bool initialized;
