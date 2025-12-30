@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "automata.h"
+#include "convert_postfix.h"
 #include "re_parse_string.h"
 #include "utils.h"
 
@@ -108,10 +109,12 @@ bool re_match_compiled_nfa(const NFA* nfa, const ASCII_CHAR* input, const size_t
 }
 
 int re_compile(const char* re_string, DFA* output_dfa) {
+    // TODO have a func output arena and not just have one for everything
     dynamic_array postfix;
     size_t re_string_size = strlen(re_string);
     if (!re_string_size) re_string_size = 1;
     if (!mem_arena_initialized()) init_mem_arena(re_string_size*1024); // kind of arbitrary at the moment
+    arena_reset();
     const int err = parse_re_string(re_string, &postfix);
     if (err) return -1;
 
@@ -126,3 +129,150 @@ int re_compile(const char* re_string, DFA* output_dfa) {
 bool re_match_compiled(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size) {
     return dfa_simulate(dfa, input, input_size);
 }
+
+void re_test_match() {
+    enum TOKENS {
+        STR,
+        INT,
+        FLOAT,
+        ARITHMETIC_OPS,
+        LOGICAL_OPS,
+        WHITESPACE,
+        ID
+    };
+    constexpr size_t n_patterns = 7;
+    const ASCII_CHAR* re_patterns[] = {
+        "('(![']|\\\\')*')|(\"(![\"]|\\\\\")*\")", // str
+        "[0-9]+(_[0-9]+)*", //int
+        "([0-9]+(_[0-9]+)*)*\\.[0-9]+", //float
+        "\\*\\*|[=+\\-/*%]", // arithmetic operators
+        "&&|\\|\\||==|\\!=|[<>!]", // boolean/logical/relational operators
+        "[ \t\r\f\n]+", // whitespace
+        "([_a-zA-Z]+([_a-zA-Z0-9])*)", // ids
+    };
+    constexpr size_t n_inputs = 8;
+    ASCII_CHAR* input_strings[] = {
+        "'this is a valid string'", // should match STR
+        "39_872_928", // should match INT
+        "0.92884927", // should match FLOAT
+        "+", // should match ARITHMETIC_OPS
+        "&&", // should match LOGICAL_OPS
+        " ", // should match WHITESPACE
+        "_this_is_a_valid_id_99", // should match ID
+        "098_8fjajjj3nn-", // should not match anything
+    };
+
+    NFA nfa_array[n_patterns];
+
+    for (size_t i = 0; i < n_patterns; ++i) {
+        dynamic_array postfix;
+        size_t re_string_size = strlen((char*)re_patterns[i]);
+        if (!re_string_size) re_string_size = 1;
+        if (!mem_arena_initialized()) init_mem_arena(re_string_size*1024); // kind of arbitrary at the moment
+        arena_reset();
+
+        const int err = parse_re_string((char*)re_patterns[i], &postfix);
+        if (err) exit(1);
+
+        nfa_array[i] = (NFA){};
+        if (postfix_to_nfa(&postfix, &nfa_array[i]) != 0) exit(1);
+
+        NFA_STATE* persistent_states = malloc(sizeof(NFA_STATE)*nfa_array[i].n_states);
+        if (!persistent_states) exit(1);
+        memcpy(persistent_states, nfa_array[i].states, sizeof(NFA_STATE)*nfa_array[i].n_states);
+        nfa_array[i].states = persistent_states;
+
+        TRANSITION* persistent_transitions = malloc(sizeof(TRANSITION)*nfa_array[i].n_transitions);
+        if (!persistent_transitions) exit(1);
+        memcpy(persistent_transitions, nfa_array[i].transitions, sizeof(TRANSITION)*nfa_array[i].n_transitions);
+        nfa_array[i].transitions = persistent_transitions;
+
+        NFA_FRAGMENT* persistent_frags = malloc(sizeof(NFA_FRAGMENT)*nfa_array[i].exception_frag_size);
+        if (!persistent_frags) exit(1);
+        memcpy(persistent_frags, nfa_array[i].exception_fragments, sizeof(NFA_FRAGMENT)*nfa_array[i].exception_frag_size);
+        nfa_array[i].exception_fragments = persistent_frags;
+
+        destroy_arena();
+    }
+
+    dynamic_array* accept_nfa_correspondance = init_dynamic_array(n_patterns, sizeof(uint16_t));
+    NFA combined_nfa;
+    if (combine_nfas_for_tokenization(nfa_array, n_patterns, &combined_nfa, accept_nfa_correspondance) != 0) exit(1);
+
+    DFA* dfa = init_DFA();
+    if (combined_nfa_to_dfa(&combined_nfa, n_patterns, accept_nfa_correspondance, dfa) != 0) exit(1); // may need to adjust if I hae many nfas
+
+    free(combined_nfa.states);
+    combined_nfa.states = nullptr;
+    free(combined_nfa.transitions);
+    combined_nfa.transitions = nullptr;
+    free(combined_nfa.exception_fragments);
+    combined_nfa.exception_fragments = nullptr;
+    free_array(accept_nfa_correspondance);
+
+    size_t non_dfa_size_bytes = sizeof(dfa) + (sizeof(DFA_STATE)*dfa->n_states) + (256*dfa->n_states*sizeof(int16_t));
+    for (size_t i = 0; i < dfa->n_states; ++i) {
+        if (dfa->states[i].token_correspondance == nullptr) continue;
+        non_dfa_size_bytes += dfa->states[i].token_correspondance->capacity*dfa->states[i].token_correspondance->element_size;
+    }
+
+    printf("\n\nNON MINIMIZED DFA BYTES: %zu\n", non_dfa_size_bytes);
+
+    if (dfa_minimize(dfa) != 0) exit(1);
+
+    uint16_t matched_items[n_patterns];
+    dynamic_array matched = {
+        .capacity = n_patterns,
+        .length = 0,
+        .element_size = sizeof(uint16_t),
+        .items = matched_items
+    };
+
+    for (int i = 0; i < n_inputs; ++i) {
+        dfa_simulate_tokens(dfa, input_strings[i], strlen((char*)input_strings[i]), n_patterns, &matched);
+        matched.length = 0;
+        if (dfa_simulate_tokens(dfa, input_strings[i], strlen((char*)input_strings[i]), n_patterns, &matched)) {
+            printf("Input string \"%s\" matched with:\n", (char*)input_strings[i]);
+            for (size_t j = 0; j < matched.length; ++j) {
+                switch (((uint16_t*)matched.items)[j]) {
+                    case STR:
+                        printf("    STRING pattern\n");
+                        break;
+                    case INT:
+                        printf("    INT pattern\n");
+                        break;
+                    case FLOAT:
+                        printf("    FLOAT pattern\n");
+                        break;
+                    case WHITESPACE:
+                        printf("    WHITESPACE pattern\n");
+                        break;
+                    case ID:
+                        printf("    ID pattern\n");
+                        break;
+                    case ARITHMETIC_OPS:
+                        printf("    ARITHMETIC_OPS pattern\n");
+                        break;
+                    case LOGICAL_OPS:
+                        printf("    LOGICAL_OPS pattern\n");
+                        break;
+                    default:
+                        printf("WHAT? value: %d\n\n", ((uint16_t*)matched.items)[j]);
+                        break;
+                }
+            }
+        } else {
+            printf("No match for input %s\n", (char*)input_strings[i]);
+        }
+        matched.length = 0;
+    }
+    size_t minimized_dfa_size_bytes = sizeof(dfa) + (sizeof(DFA_STATE)*dfa->n_states) + (256*dfa->n_states*sizeof(int16_t));
+    for (size_t i = 0; i < dfa->n_states; ++i) {
+        if (dfa->states[i].token_correspondance == nullptr) continue;
+        minimized_dfa_size_bytes += dfa->states[i].token_correspondance->capacity*dfa->states[i].token_correspondance->element_size;
+    }
+
+    printf("\n\nFINAL MINIMIZED DFA BYTES: %zu\n", minimized_dfa_size_bytes);
+    free_DFA(dfa);
+}
+

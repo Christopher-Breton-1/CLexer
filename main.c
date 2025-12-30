@@ -1,3 +1,4 @@
+#include <fenv.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -27,6 +28,9 @@ int main(void) {
     // const ASCII_CHAR* input_str = "'hello alfred my friend'";
     const ASCII_CHAR* input_str = "if while for return int char void class public private static final abstract implements interface synchronized volatile transient instanceof boolean double float long short byte enum extends throws throw try catch finally break continue switch case default do else goto native new package protected strictfp super this assert const";
 
+
+    re_test_match();
+    // exit(0);
     const size_t input_size = strlen((char*)input_str);
     if (re_match(input, (char*)input_str, input_size)) {
         printf("\nsuccess (nfa)");
@@ -34,7 +38,7 @@ int main(void) {
         printf("\nno match (nfa)");
     }
     //
-    // exit(0);
+    exit(0);
     DFA* dfa = init_DFA();
     re_compile(input, dfa);
 
@@ -58,12 +62,12 @@ int main(void) {
 
 
 
-    // if (dfa) free_DFA(dfa);
-    // dfa = nullptr;
+    if (dfa) free_DFA(dfa);
+    dfa = nullptr;
 
 
-     exit(0);
-      constexpr size_t N = 10'000'000;
+     // exit(0);
+      constexpr size_t N = 1'000'000;
      // constexpr size_t N = 800'000'000;
      // constexpr uint64_t N = 48'000'000'000;
 
@@ -72,13 +76,14 @@ int main(void) {
 
      volatile bool result;
      for (uint64_t i = 0; i < N; i++) {
-         // re_match(input, "123_456_789");
-         // result = re_match(input, "123_456_789");
+         // // re_match(input, "123_456_789");
+         // // result = re_match(input, "123_456_789");
          // dfa = init_DFA();
          // re_compile(input, dfa);
          // dfa_minimize(dfa);
-         result = re_match_compiled(dfa, input_str, input_size);
+         // result = re_match_compiled(dfa, input_str, input_size);
          // free_DFA(dfa);
+         re_test_match();
      }
 
 

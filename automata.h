@@ -38,7 +38,7 @@ typedef struct STATE {
 
 typedef struct  {
     int16_t* transitions;
-    dynamic_array* token_correspondance; // Nullptr if state is not accepting. Can have multiple. Only useful for lexing purposes or for generally tracking which initial pattern(s) matched a given input. Bitset since I don't expect there to be thousands of input regexes? Dynamic array manages the bitset
+    dynamic_array* token_correspondance; // Nullptr if state is not accepting. Can have multiple. Only useful for lexing purposes or for generally tracking which initial pattern(s) matched a given input. 64 bit bitset since I don't expect there to be thousands of input regexes? Dynamic array manages the bitset
 } DFA_STATE;
 
 typedef struct {
@@ -80,5 +80,6 @@ void load_from_disk(); //load minimized dfa from disk
 bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input, const size_t input_size);
 
 bool dfa_simulate(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size);
+bool dfa_simulate_tokens(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size, size_t n_patterns, dynamic_array* matched);
 
 #endif //automata_H

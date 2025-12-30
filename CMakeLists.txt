@@ -13,7 +13,9 @@ add_executable(RegularExpressionParser main.c
         errors.h
         automata.c
         regex.h
-        regex.c)
+        regex.c
+        lexer.h
+        lexer.c)
 
 ## below for making shared object
 #add_library(regex SHARED
