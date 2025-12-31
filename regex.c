@@ -8,6 +8,7 @@
 
 #include "automata.h"
 #include "convert_postfix.h"
+#include "lexer.h"
 #include "re_parse_string.h"
 #include "utils.h"
 
@@ -161,6 +162,8 @@ void re_test_match() {
         "_this_is_a_valid_id_99", // should match ID
         "098_8fjajjj3nn-", // should not match anything
     };
+    ASCII_CHAR* combined_input_strings_valid = "'string token' 09_923_923 0.2387421 + && \n _id99";
+    ASCII_CHAR* combined_input_strings_error = "'string token' 09_923_923 0.2387421 + && \n _id99 219_lfkajh'";
 
     NFA nfa_array[n_patterns];
 
@@ -216,63 +219,126 @@ void re_test_match() {
         non_dfa_size_bytes += dfa->states[i].token_correspondance->capacity*dfa->states[i].token_correspondance->element_size;
     }
 
-    printf("\n\nNON MINIMIZED DFA BYTES: %zu\n", non_dfa_size_bytes);
+    // printf("\n\nNON MINIMIZED DFA BYTES: %zu\n", non_dfa_size_bytes);
 
     if (dfa_minimize(dfa) != 0) exit(1);
 
-    uint16_t matched_items[n_patterns];
-    dynamic_array matched = {
-        .capacity = n_patterns,
-        .length = 0,
-        .element_size = sizeof(uint16_t),
-        .items = matched_items
-    };
-
-    for (int i = 0; i < n_inputs; ++i) {
-        dfa_simulate_tokens(dfa, input_strings[i], strlen((char*)input_strings[i]), n_patterns, &matched);
-        matched.length = 0;
-        if (dfa_simulate_tokens(dfa, input_strings[i], strlen((char*)input_strings[i]), n_patterns, &matched)) {
-            printf("Input string \"%s\" matched with:\n", (char*)input_strings[i]);
-            for (size_t j = 0; j < matched.length; ++j) {
-                switch (((uint16_t*)matched.items)[j]) {
-                    case STR:
-                        printf("    STRING pattern\n");
-                        break;
-                    case INT:
-                        printf("    INT pattern\n");
-                        break;
-                    case FLOAT:
-                        printf("    FLOAT pattern\n");
-                        break;
-                    case WHITESPACE:
-                        printf("    WHITESPACE pattern\n");
-                        break;
-                    case ID:
-                        printf("    ID pattern\n");
-                        break;
-                    case ARITHMETIC_OPS:
-                        printf("    ARITHMETIC_OPS pattern\n");
-                        break;
-                    case LOGICAL_OPS:
-                        printf("    LOGICAL_OPS pattern\n");
-                        break;
-                    default:
-                        printf("WHAT? value: %d\n\n", ((uint16_t*)matched.items)[j]);
-                        break;
-                }
-            }
-        } else {
-            printf("No match for input %s\n", (char*)input_strings[i]);
+    LexToken token;
+    const auto input = (InputSource){
+        .type = STRING_INPUT,
+        .string = {
+            .input_text = (char*)combined_input_strings_error,
+            .len = strlen((char*)combined_input_strings_error)
         }
-        matched.length = 0;
-    }
-    size_t minimized_dfa_size_bytes = sizeof(dfa) + (sizeof(DFA_STATE)*dfa->n_states) + (256*dfa->n_states*sizeof(int16_t));
-    for (size_t i = 0; i < dfa->n_states; ++i) {
-        if (dfa->states[i].token_correspondance == nullptr) continue;
-        minimized_dfa_size_bytes += dfa->states[i].token_correspondance->capacity*dfa->states[i].token_correspondance->element_size;
+    };
+    char current_buffer[1024];
+    char previous_buffer[1024];
+
+    memcpy(current_buffer, input.string.input_text, input.string.len);
+    auto reader = (InputReader){
+        .input = input,
+        .buffer_size = 1024,
+        ._current_buffer = current_buffer,
+        ._previous_buffer = previous_buffer,
+        .current_symbol = &current_buffer[0],
+        ._start_ptr = 0,
+        ._forward_ptr = 0,
+        .current_pos = 0,
+        .current_line = 0,
+        .current_col = 0,
+        .eof_reached = false,
+        .eof_pos = -1,
+    };
+    if (reader.buffer_size >= input.string.len) {
+        reader.eof_reached = true;
+        reader.eof_pos = input.string.len;
     }
 
-    printf("\n\nFINAL MINIMIZED DFA BYTES: %zu\n", minimized_dfa_size_bytes);
+    while (get_next_token(&reader, dfa, &token) == 0) {
+        switch (token.type) {
+            case STR:
+                printf("STRING ");
+                break;
+            case INT:
+                printf("INT ");
+                break;
+            case FLOAT:
+                printf("FLOAT ");
+                break;
+            case ARITHMETIC_OPS:
+                printf("ARITHMETIC_OPERATOR ");
+                break;
+            case LOGICAL_OPS:
+                printf("LOGICAL_OPERATOR ");
+                break;
+            case ID:
+                printf("ID ");
+                break;
+            case WHITESPACE:
+                printf("WHITESPACE ");
+                break;
+            case END_TOKEN:
+                printf("END");
+                break;
+            default:
+                printf("WHAT ");
+        }
+        if (token.type == END_TOKEN) break;
+    }
+
+    // uint16_t matched_items[n_patterns];
+    // dynamic_array matched = {
+    //     .capacity = n_patterns,
+    //     .length = 0,
+    //     .element_size = sizeof(uint16_t),
+    //     .items = matched_items
+    // };
+
+    // for (int i = 0; i < n_inputs; ++i) {
+    //     dfa_simulate_tokens(dfa, input_strings[i], strlen((char*)input_strings[i]), n_patterns, &matched);
+    //     matched.length = 0;
+    //     if (dfa_simulate_tokens(dfa, input_strings[i], strlen((char*)input_strings[i]), n_patterns, &matched)) {
+    //         printf("Input string \"%s\" matched with:\n", (char*)input_strings[i]);
+    //         for (size_t j = 0; j < matched.length; ++j) {
+    //             switch (((uint16_t*)matched.items)[j]) {
+    //                 case STR:
+    //                     printf("    STRING pattern\n");
+    //                     break;
+    //                 case INT:
+    //                     printf("    INT pattern\n");
+    //                     break;
+    //                 case FLOAT:
+    //                     printf("    FLOAT pattern\n");
+    //                     break;
+    //                 case WHITESPACE:
+    //                     printf("    WHITESPACE pattern\n");
+    //                     break;
+    //                 case ID:
+    //                     printf("    ID pattern\n");
+    //                     break;
+    //                 case ARITHMETIC_OPS:
+    //                     printf("    ARITHMETIC_OPS pattern\n");
+    //                     break;
+    //                 case LOGICAL_OPS:
+    //                     printf("    LOGICAL_OPS pattern\n");
+    //                     break;
+    //                 default:
+    //                     printf("WHAT? value: %d\n\n", ((uint16_t*)matched.items)[j]);
+    //                     break;
+    //             }
+    //         }
+    //     } else {
+    //         printf("No match for input %s\n", (char*)input_strings[i]);
+    //     }
+    //     matched.length = 0;
+    // }
+    // size_t minimized_dfa_size_bytes = sizeof(dfa) + (sizeof(DFA_STATE)*dfa->n_states) + (256*dfa->n_states*sizeof(int16_t));
+    // for (size_t i = 0; i < dfa->n_states; ++i) {
+    //     if (dfa->states[i].token_correspondance == nullptr) continue;
+    //     minimized_dfa_size_bytes += dfa->states[i].token_correspondance->capacity*dfa->states[i].token_correspondance->element_size;
+    // }
+    //
+    // printf("\n\nFINAL MINIMIZED DFA BYTES: %zu\n", minimized_dfa_size_bytes);
     free_DFA(dfa);
 }
 

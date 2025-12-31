@@ -1474,7 +1474,7 @@ bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input, const size_t input_si
 }
 
 
-__attribute__((hot)) bool dfa_simulate(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size) {
+bool dfa_simulate(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size) {
     // Change this if using bytes and not chars in order to be able to include the null byte
     int16_t current_state = 0;
 

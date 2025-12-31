@@ -28,45 +28,46 @@ int main(void) {
     // const ASCII_CHAR* input_str = "'hello alfred my friend'";
     const ASCII_CHAR* input_str = "if while for return int char void class public private static final abstract implements interface synchronized volatile transient instanceof boolean double float long short byte enum extends throws throw try catch finally break continue switch case default do else goto native new package protected strictfp super this assert const";
 
+   //TODO remove arena alloc from nfa?
 
     re_test_match();
-    // exit(0);
-    const size_t input_size = strlen((char*)input_str);
-    if (re_match(input, (char*)input_str, input_size)) {
-        printf("\nsuccess (nfa)");
-    } else {
-        printf("\nno match (nfa)");
-    }
-    //
     exit(0);
-    DFA* dfa = init_DFA();
-    re_compile(input, dfa);
+    // const size_t input_size = strlen((char*)input_str);
+    // if (re_match(input, (char*)input_str, input_size)) {
+    //     printf("\nsuccess (nfa)");
+    // } else {
+    //     printf("\nno match (nfa)");
+    // }
+    // //
+    // exit(0);
+    // DFA* dfa = init_DFA();
+    // re_compile(input, dfa);
+    //
+    // if (re_match_compiled(dfa, input_str, input_size)) {
+    //     printf("\nsuccess (dfa)");
+    // } else {
+    //     printf("\nno match (dfa)");
+    // }
+    // dfa_minimize(dfa);
+    //
+    //    if (re_match_compiled(dfa, input_str, input_size)) {
+    //        printf("\nsuccess (dfa minimized)");
+    //    } else {
+    //        printf("\nno match (dfa minimized)");
+    //    }
+    //
+    // //NFA nfa
+    // // re_compile_nfa(input, &nfa);
+    //
+    //
+    //
+    //
+    //
+    // if (dfa) free_DFA(dfa);
+    // dfa = nullptr;
+    //
 
-    if (re_match_compiled(dfa, input_str, input_size)) {
-        printf("\nsuccess (dfa)");
-    } else {
-        printf("\nno match (dfa)");
-    }
-    dfa_minimize(dfa);
-
-       if (re_match_compiled(dfa, input_str, input_size)) {
-           printf("\nsuccess (dfa minimized)");
-       } else {
-           printf("\nno match (dfa minimized)");
-       }
-
-    //NFA nfa
-    // re_compile_nfa(input, &nfa);
-
-
-
-
-
-    if (dfa) free_DFA(dfa);
-    dfa = nullptr;
-
-
-     // exit(0);
+     exit(0);
       constexpr size_t N = 1'000'000;
      // constexpr size_t N = 800'000'000;
      // constexpr uint64_t N = 48'000'000'000;
