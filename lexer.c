@@ -29,13 +29,22 @@ int get_next_token(InputReader* input_reader, const DFA* dfa, LexToken* out_toke
     size_t current_lexeme_length = 0;
     const size_t lexeme_start_line = input_reader->current_line;
     const size_t lexeme_start_col = input_reader->current_col;
+    bool reset_col = false;
 
     char current_symbol;
     if (!input_reader->eof_reached || input_reader->_forward_ptr != input_reader->eof_pos) {
         current_symbol = *input_reader->current_symbol;
     } else {
         out_token->type = END_TOKEN;
+        out_token->line = lexeme_start_line;
+        out_token->column = lexeme_start_col+1;
+        out_token->lexeme_start = input_reader->current_pos - current_lexeme_length;
+        out_token->lexeme_end = input_reader->current_pos;
         return 0;
+    }
+    if (current_symbol == '\n') {
+        reset_col = true;
+        // input_reader->current_line++;
     }
     while (true) {
         if (input_reader->eof_reached && input_reader->_forward_ptr == input_reader->eof_pos) {
@@ -63,7 +72,6 @@ int get_next_token(InputReader* input_reader, const DFA* dfa, LexToken* out_toke
                     }
                 }
             }
-
             out_token->line = lexeme_start_line;
             out_token->column = lexeme_start_col;
             out_token->lexeme_start = input_reader->current_pos - current_lexeme_length;
@@ -71,6 +79,7 @@ int get_next_token(InputReader* input_reader, const DFA* dfa, LexToken* out_toke
             input_reader->_start_ptr = current_accept_state_buffer_pos;
             input_reader->_forward_ptr = input_reader->_start_ptr;
             input_reader->current_symbol = &input_reader->_current_buffer[input_reader->_start_ptr]; // TODO fix potential OOB issue
+
             return ret;
         }
         if (dfa->states[current_dfa_state].token_correspondance != nullptr) {
@@ -126,15 +135,19 @@ int get_next_token(InputReader* input_reader, const DFA* dfa, LexToken* out_toke
         if (input_reader->eof_reached && input_reader->eof_pos == buf_idx) read_next = false;
         if (read_next){
             current_symbol = input_reader->_current_buffer[buf_idx];
+            input_reader->current_pos++;
+            // Update line and column positions
+            if (reset_col) {
+                input_reader->current_line++;
+                input_reader->current_col = 0;
+                if (current_symbol != '\n') reset_col = false;
+            } else {
+                if (current_symbol != '\r') input_reader->current_col++;
+                if (current_symbol == '\n') reset_col = true;
+            }
+
         }
 
-        // Update line and column positions
-        input_reader->current_pos++; // TODO fix off by one for current_pos
-        if (current_symbol == '\n') {
-            input_reader->current_line++;
-            input_reader->current_col = 0;
-        }
-        if (current_symbol != '\r' && current_symbol != '\n') input_reader->current_col++;
     }
 }
 

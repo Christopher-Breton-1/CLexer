@@ -133,15 +133,18 @@ bool re_match_compiled(const DFA* dfa, const ASCII_CHAR* input, const size_t inp
 
 void re_test_match() {
     enum TOKENS {
-        STR,
+        STARTOFTOKENS,
+        STR = STARTOFTOKENS,
         INT,
         FLOAT,
         ARITHMETIC_OPS,
         LOGICAL_OPS,
         WHITESPACE,
-        ID
+        ID,
+        MULTI_LINE_COMMENT,
+        ENDOFTOKENS
     };
-    constexpr size_t n_patterns = 7;
+    constexpr size_t n_patterns = ENDOFTOKENS-STARTOFTOKENS;
     const ASCII_CHAR* re_patterns[] = {
         "('(![']|\\\\')*')|(\"(![\"]|\\\\\")*\")", // str
         "[0-9]+(_[0-9]+)*", //int
@@ -150,6 +153,7 @@ void re_test_match() {
         "&&|\\|\\||==|\\!=|[<>!]", // boolean/logical/relational operators
         "[ \t\r\f\n]+", // whitespace
         "([_a-zA-Z]+([_a-zA-Z0-9])*)", // ids
+        "/\\*(.)*\\*/" // multi-line comments
     };
     constexpr size_t n_inputs = 8;
     ASCII_CHAR* input_strings[] = {
@@ -164,6 +168,7 @@ void re_test_match() {
     };
     ASCII_CHAR* combined_input_strings_valid = "'string token' 09_923_923 0.2387421 + && \n _id99";
     ASCII_CHAR* combined_input_strings_error = "'string token' 09_923_923 0.2387421 + && \n _id99 219_lfkajh'";
+    ASCII_CHAR* combined_input_strings_newlines = "'string token'\n09_923_923 0.2387421\n+\n&&\n\n\n_id99\n\n/*one\ntwo\nthree*/";
 
     NFA nfa_array[n_patterns];
 
@@ -227,8 +232,8 @@ void re_test_match() {
     const auto input = (InputSource){
         .type = STRING_INPUT,
         .string = {
-            .input_text = (char*)combined_input_strings_error,
-            .len = strlen((char*)combined_input_strings_error)
+            .input_text = (char*)combined_input_strings_newlines,
+            .len = strlen((char*)combined_input_strings_newlines)
         }
     };
     char current_buffer[1024];
@@ -254,35 +259,43 @@ void re_test_match() {
         reader.eof_pos = input.string.len;
     }
 
+    printf("INPUT STRING: \n%s\n\n", (char*)combined_input_strings_newlines);
     while (get_next_token(&reader, dfa, &token) == 0) {
+        auto token_type = "";
+        size_t token_line = token.line;
+        size_t token_column = token.column;
         switch (token.type) {
             case STR:
-                printf("STRING ");
+                token_type = "STRING";
                 break;
             case INT:
-                printf("INT ");
+                token_type = "INT";
                 break;
             case FLOAT:
-                printf("FLOAT ");
+                token_type = "FLOAT";
                 break;
             case ARITHMETIC_OPS:
-                printf("ARITHMETIC_OPERATOR ");
+                token_type ="ARITHMETIC_OPERATOR";
                 break;
             case LOGICAL_OPS:
-                printf("LOGICAL_OPERATOR ");
+                token_type = "LOGICAL_OPERATOR";
                 break;
             case ID:
-                printf("ID ");
+                token_type = "ID";
                 break;
             case WHITESPACE:
-                printf("WHITESPACE ");
+                token_type = "WHITESPACE";
                 break;
             case END_TOKEN:
-                printf("END");
+                token_type = "END";
+                break;
+            case MULTI_LINE_COMMENT:
+                token_type = "MULTI_LINE_COMMENT";
                 break;
             default:
-                printf("WHAT ");
+                token_type = "WHAT";
         }
+        printf("TOKEN{type: %s, line_start:%zu, column_start: %zu}\n", token_type, token_line, token_column);
         if (token.type == END_TOKEN) break;
     }
 
