@@ -168,7 +168,7 @@ void re_test_match() {
     };
     ASCII_CHAR* combined_input_strings_valid = "'string token' 09_923_923 0.2387421 + && \n _id99";
     ASCII_CHAR* combined_input_strings_error = "'string token' 09_923_923 0.2387421 + && \n _id99 219_lfkajh'";
-    ASCII_CHAR* combined_input_strings_newlines = "'string token'\n09_923_923 0.2387421\n+\n&&\n\n\n_id99\n\n/*one\ntwo\nthree*/";
+    ASCII_CHAR* combined_input_strings_newlines = "'s85'09_92 id";
 
     NFA nfa_array[n_patterns];
 
@@ -236,13 +236,15 @@ void re_test_match() {
             .len = strlen((char*)combined_input_strings_newlines)
         }
     };
-    char current_buffer[1024];
-    char previous_buffer[1024];
 
-    memcpy(current_buffer, input.string.input_text, input.string.len);
+#define BUFFERSIZE 5
+    char current_buffer[BUFFERSIZE];
+    char previous_buffer[BUFFERSIZE];
+
+    memcpy(current_buffer, input.string.input_text, BUFFERSIZE);
     auto reader = (InputReader){
         .input = input,
-        .buffer_size = 1024,
+        .buffer_size = BUFFERSIZE,
         ._current_buffer = current_buffer,
         ._previous_buffer = previous_buffer,
         .current_symbol = &current_buffer[0],
@@ -262,8 +264,8 @@ void re_test_match() {
     printf("INPUT STRING: \n%s\n\n", (char*)combined_input_strings_newlines);
     while (get_next_token(&reader, dfa, &token) == 0) {
         auto token_type = "";
-        size_t token_line = token.line;
-        size_t token_column = token.column;
+        const size_t token_line = token.line;
+        const size_t token_column = token.column;
         switch (token.type) {
             case STR:
                 token_type = "STRING";

@@ -31,8 +31,18 @@ int get_next_token(InputReader* input_reader, const DFA* dfa, LexToken* out_toke
     const size_t lexeme_start_col = input_reader->current_col;
     bool reset_col = false;
 
+    bool emit_end = false;
+
+    // TODO I am sure I can consolidate the many instances of subtracting from forward ptr and setting flags everywhere.
+    // TODO refactor
+    if (input_reader->_forward_ptr >= input_reader->buffer_size) {
+        emit_end = input_reader->eof_reached && (input_reader->eof_pos == (input_reader->_forward_ptr - input_reader->buffer_size));
+    } else {
+        emit_end = input_reader->eof_reached && (input_reader->eof_pos == input_reader->_forward_ptr);
+    }
+
     char current_symbol;
-    if (!input_reader->eof_reached || input_reader->_forward_ptr != input_reader->eof_pos) {
+    if (!emit_end) {
         current_symbol = *input_reader->current_symbol;
     } else {
         out_token->type = END_TOKEN;
@@ -44,15 +54,10 @@ int get_next_token(InputReader* input_reader, const DFA* dfa, LexToken* out_toke
     }
     if (current_symbol == '\n') {
         reset_col = true;
-        // input_reader->current_line++;
     }
     while (true) {
-        if (input_reader->eof_reached && input_reader->_forward_ptr == input_reader->eof_pos) {
-            current_dfa_state = END_TOKEN;
-        } else {
-            current_dfa_state = dfa->states[current_dfa_state].transitions[current_symbol];
-        }
-        if (current_dfa_state < 0) { // if less than 0, this means a special token.
+        current_dfa_state = dfa->states[current_dfa_state].transitions[current_symbol];
+        if (current_dfa_state < 0 || emit_end) { // if less than 0, this means a special token.
             if (current_accept_state_idx == -1) {
                 current_dfa_state = ERROR_TOKEN;
                 out_token->type = ERROR_TOKEN;
@@ -78,29 +83,44 @@ int get_next_token(InputReader* input_reader, const DFA* dfa, LexToken* out_toke
             out_token->lexeme_end = input_reader->current_pos;
             input_reader->_start_ptr = current_accept_state_buffer_pos;
             input_reader->_forward_ptr = input_reader->_start_ptr;
-            input_reader->current_symbol = &input_reader->_current_buffer[input_reader->_start_ptr]; // TODO fix potential OOB issue
+
+            size_t buf_idx = current_accept_state_buffer_pos;
+            if (current_accept_state_buffer_pos >= input_reader->buffer_size) buf_idx -= input_reader->buffer_size;
+            input_reader->current_symbol = &input_reader->_current_buffer[buf_idx];
+
+
+            // This is shit TODO refactor I hate this repetition everywhere. This is the same thing as checking for first load later.
+
 
             return ret;
-        }
-        if (dfa->states[current_dfa_state].token_correspondance != nullptr) {
-            // Accepting state, update current accepting state
-            current_accept_state_idx = current_dfa_state;
-            current_accept_state_buffer_pos = input_reader->_forward_ptr+1; // +1 so that we can update _start_ptr on function return to the proper position (one past the end of the current accept pos).
         }
         // Update stuff, continue
         ++current_lexeme_length;
         ++input_reader->_forward_ptr;
         // Check if we need to load new buffers
-        if (input_reader->_forward_ptr == 2*input_reader->buffer_size) {
-            if (input_reader->_start_ptr < input_reader->buffer_size) {
+        bool load_new_buf = false;
+        bool first_load = false;
+        if (input_reader->_forward_ptr >= 2*input_reader->buffer_size
+            || (input_reader->current_pos < input_reader->buffer_size
+                && input_reader->_forward_ptr == input_reader->buffer_size)) {
+            load_new_buf = true;
+            if (input_reader->current_pos < input_reader->buffer_size
+                && input_reader->_forward_ptr == input_reader->buffer_size) {
+                first_load = true;
+            }
+        }
+        if (load_new_buf) {
+            if (input_reader->_start_ptr < input_reader->buffer_size && input_reader->current_pos >= input_reader->buffer_size) {
                 // Too long. Loading the next buffer will corrupt the current lexeme
                 printf("ERROR loading next buffer will corrupt the current lexeme.");
                 return -1; // TODO emit error token?
             }
             // Rotate buffers
             memcpy(input_reader->_previous_buffer, input_reader->_current_buffer, input_reader->buffer_size);
-            input_reader->_start_ptr -= input_reader->buffer_size;
-            input_reader->_forward_ptr -= input_reader->buffer_size;
+            if (!first_load) {
+                input_reader->_start_ptr -= input_reader->buffer_size;
+                input_reader->_forward_ptr -= input_reader->buffer_size;
+            }
             if (input_reader->input.type == FILE_INPUT) {
                 const size_t count = input_reader->buffer_size;
                 const size_t n = fread(input_reader->_current_buffer, sizeof(char), count, input_reader->input.file);
@@ -117,23 +137,31 @@ int get_next_token(InputReader* input_reader, const DFA* dfa, LexToken* out_toke
             } else {
                 // Why do you even have a string this long
                 const size_t string_length = input_reader->input.string.len;
-                const size_t left_to_read = string_length-input_reader->current_pos+1;
+                const size_t left_to_read = string_length-input_reader->current_pos;
                 const size_t copy_size =  left_to_read <= input_reader->buffer_size? left_to_read : input_reader->buffer_size;
                 memcpy(input_reader->_current_buffer, input_reader->input.string.input_text+input_reader->current_pos+1, copy_size);
                 if (copy_size < input_reader->buffer_size) {
                     input_reader->eof_reached = true;
-                    input_reader->eof_pos = copy_size;
+                    input_reader->eof_pos = copy_size-1;
                 }
             }
         }
+
+        // update accept indices and positions
+        if (dfa->states[current_dfa_state].token_correspondance != nullptr) {
+            // Accepting state, update current accepting state
+            current_accept_state_idx = current_dfa_state;
+            current_accept_state_buffer_pos = input_reader->_forward_ptr;
+        }
+
         // update current symbol if end not reached
-        bool read_next = true;
         size_t buf_idx = input_reader->_forward_ptr;
         if (input_reader->_forward_ptr >= input_reader->buffer_size) {
             buf_idx -= input_reader->buffer_size;
         }
-        if (input_reader->eof_reached && input_reader->eof_pos == buf_idx) read_next = false;
-        if (read_next){
+
+        if (input_reader->eof_reached && input_reader->eof_pos == buf_idx) emit_end = true;
+        if (!emit_end){
             current_symbol = input_reader->_current_buffer[buf_idx];
             input_reader->current_pos++;
             // Update line and column positions
@@ -145,7 +173,6 @@ int get_next_token(InputReader* input_reader, const DFA* dfa, LexToken* out_toke
                 if (current_symbol != '\r') input_reader->current_col++;
                 if (current_symbol == '\n') reset_col = true;
             }
-
         }
 
     }
