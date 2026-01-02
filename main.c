@@ -30,8 +30,7 @@ int main(void) {
 
    //TODO remove arena alloc from nfa?
 
-    re_test_match();
-    exit(0);
+    // exit(0);
     // const size_t input_size = strlen((char*)input_str);
     // if (re_match(input, (char*)input_str, input_size)) {
     //     printf("\nsuccess (nfa)");
@@ -67,30 +66,24 @@ int main(void) {
     // dfa = nullptr;
     //
 
-     exit(0);
-      constexpr size_t N = 1'000'000;
+     // exit(0);
+    DFA* dfa = init_DFA();
+    re_test_init(dfa);
+    constexpr size_t N = 1;
      // constexpr size_t N = 800'000'000;
      // constexpr uint64_t N = 48'000'000'000;
 
     struct timespec start, end;
     clock_gettime(CLOCK_MONOTONIC, &start);
 
-     volatile bool result;
      for (uint64_t i = 0; i < N; i++) {
-         // // re_match(input, "123_456_789");
-         // // result = re_match(input, "123_456_789");
-         // dfa = init_DFA();
-         // re_compile(input, dfa);
-         // dfa_minimize(dfa);
-         // result = re_match_compiled(dfa, input_str, input_size);
-         // free_DFA(dfa);
-         re_test_match();
+         re_test_match(dfa);
      }
-
+    free_DFA(dfa);
 
     clock_gettime(CLOCK_MONOTONIC, &end);
 
-    const double ms = (end.tv_sec - start.tv_sec) * 1000.0
+    const double ms = (double)(end.tv_sec - start.tv_sec) * 1000.0
              + (end.tv_nsec - start.tv_nsec) / 1e6;
      const double avg = ms / N;
      printf("\n\navg = %f ms\nparse speed = %f/s\ntotal time for %d runs: %fs", avg, 1000/avg, N, ms/1000);

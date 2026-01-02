@@ -131,19 +131,85 @@ bool re_match_compiled(const DFA* dfa, const ASCII_CHAR* input, const size_t inp
     return dfa_simulate(dfa, input, input_size);
 }
 
-void re_test_match() {
-    enum TOKENS {
-        STARTOFTOKENS,
-        STR = STARTOFTOKENS,
-        INT,
-        FLOAT,
-        ARITHMETIC_OPS,
-        LOGICAL_OPS,
-        WHITESPACE,
-        ID,
-        MULTI_LINE_COMMENT,
-        ENDOFTOKENS
-    };
+enum TOKENS {
+    STARTOFTOKENS,
+    STR = STARTOFTOKENS,
+    INT,
+    FLOAT,
+    ARITHMETIC_OPS,
+    LOGICAL_OPS,
+    WHITESPACE,
+    ID,
+    MULTI_LINE_COMMENT,
+    ENDOFTOKENS
+};
+
+static LexToken* buf = nullptr;
+static size_t bufsize = 0;
+static FILE* savefile = nullptr;
+static const char* token_save_file = "../test/test_tokens";
+
+static void token_postprocess(const LexToken* _token) {
+    if (buf == nullptr) {
+        buf = malloc(1024 * sizeof(LexToken));
+        if (!buf) exit(999);
+    }
+
+    buf[bufsize++] = *_token;
+    if (savefile == nullptr) savefile = fopen(token_save_file, "a");
+    if (bufsize == 1024 || _token->type == END_TOKEN) {
+        if (!savefile) exit(888);
+        const size_t n = fwrite(buf, sizeof(LexToken), bufsize, savefile);
+        if (n != bufsize) exit (777);
+        bufsize = 0;
+        if (_token->type == END_TOKEN) {
+            fclose(savefile);
+        }
+    }
+    // static size_t token_count = 0;
+    // token_count++;
+    // if (_token->type == END_TOKEN) {
+    //     printf("%zu tokens generated", token_count);
+    //     token_count = 0;
+    // }
+    // auto token_type = "";
+    // const size_t token_line = _token->line;
+    // const size_t token_column = _token->column;
+    // switch (_token->type) {
+    //     case STR:
+    //         token_type = "STRING";
+    //         break;
+    //     case INT:
+    //         token_type = "INT";
+    //         break;
+    //     case FLOAT:
+    //         token_type = "FLOAT";
+    //         break;
+    //     case ARITHMETIC_OPS:
+    //         token_type ="ARITHMETIC_OPERATOR";
+    //         break;
+    //     case LOGICAL_OPS:
+    //         token_type = "LOGICAL_OPERATOR";
+    //         break;
+    //     case ID:
+    //         token_type = "ID";
+    //         break;
+    //     case WHITESPACE:
+    //         token_type = "WHITESPACE";
+    //         break;
+    //     case END_TOKEN:
+    //         token_type = "END";
+    //         break;
+    //     case MULTI_LINE_COMMENT:
+    //         token_type = "MULTI_LINE_COMMENT";
+    //         break;
+    //     default:
+    //         token_type = "WHAT";
+    // }
+    // printf("TOKEN{type: %s, line_start: %zu, column_start: %zu}\n", token_type, token_line+1, token_column+1);
+}
+
+void re_test_init(DFA* dfa) {
     constexpr size_t n_patterns = ENDOFTOKENS-STARTOFTOKENS;
     const ASCII_CHAR* re_patterns[] = {
         "('(![']|\\\\')*')|(\"(![\"]|\\\\\")*\")", // str
@@ -153,7 +219,8 @@ void re_test_match() {
         "&&|\\|\\||==|\\!=|[<>!]", // boolean/logical/relational operators
         "[ \t\r\f\n]+", // whitespace
         "([_a-zA-Z]+([_a-zA-Z0-9])*)", // ids
-        "/\\*(.)*\\*/" // multi-line comments
+        "/\\*(![*]|\\*![/])*\\*/" // multi-line comments
+        // "/\\*(.)*\\*/" // greedy multi-line comments - not good! Consumes past the end.
     };
     constexpr size_t n_inputs = 8;
     ASCII_CHAR* input_strings[] = {
@@ -168,7 +235,7 @@ void re_test_match() {
     };
     ASCII_CHAR* combined_input_strings_valid = "'string token' 09_923_923 0.2387421 + && \n _id99";
     ASCII_CHAR* combined_input_strings_error = "'string token' 09_923_923 0.2387421 + && \n _id99 219_lfkajh'";
-    ASCII_CHAR* combined_input_strings_newlines = "'s85'09_92 id";
+    ASCII_CHAR* combined_input_strings_newlines = "'s85'09_92\n p p88";
 
     NFA nfa_array[n_patterns];
 
@@ -207,7 +274,6 @@ void re_test_match() {
     NFA combined_nfa;
     if (combine_nfas_for_tokenization(nfa_array, n_patterns, &combined_nfa, accept_nfa_correspondance) != 0) exit(1);
 
-    DFA* dfa = init_DFA();
     if (combined_nfa_to_dfa(&combined_nfa, n_patterns, accept_nfa_correspondance, dfa) != 0) exit(1); // may need to adjust if I hae many nfas
 
     free(combined_nfa.states);
@@ -218,142 +284,36 @@ void re_test_match() {
     combined_nfa.exception_fragments = nullptr;
     free_array(accept_nfa_correspondance);
 
-    size_t non_dfa_size_bytes = sizeof(dfa) + (sizeof(DFA_STATE)*dfa->n_states) + (256*dfa->n_states*sizeof(int16_t));
+    size_t non_dfa_size_bytes = sizeof(DFA) + (sizeof(DFA_STATE)*dfa->n_states) + (256*dfa->n_states*sizeof(int16_t));
     for (size_t i = 0; i < dfa->n_states; ++i) {
         if (dfa->states[i].token_correspondance == nullptr) continue;
         non_dfa_size_bytes += dfa->states[i].token_correspondance->capacity*dfa->states[i].token_correspondance->element_size;
     }
 
-    // printf("\n\nNON MINIMIZED DFA BYTES: %zu\n", non_dfa_size_bytes);
+    printf("\n\nNON MINIMIZED DFA BYTES: %zu\n", non_dfa_size_bytes);
 
     if (dfa_minimize(dfa) != 0) exit(1);
 
-    LexToken token;
-    const auto input = (InputSource){
-        .type = STRING_INPUT,
-        .string = {
-            .input_text = (char*)combined_input_strings_newlines,
-            .len = strlen((char*)combined_input_strings_newlines)
-        }
-    };
-
-#define BUFFERSIZE 5
-    char current_buffer[BUFFERSIZE];
-    char previous_buffer[BUFFERSIZE];
-
-    memcpy(current_buffer, input.string.input_text, BUFFERSIZE);
-    auto reader = (InputReader){
-        .input = input,
-        .buffer_size = BUFFERSIZE,
-        ._current_buffer = current_buffer,
-        ._previous_buffer = previous_buffer,
-        .current_symbol = &current_buffer[0],
-        ._start_ptr = 0,
-        ._forward_ptr = 0,
-        .current_pos = 0,
-        .current_line = 0,
-        .current_col = 0,
-        .eof_reached = false,
-        .eof_pos = -1,
-    };
-    if (reader.buffer_size >= input.string.len) {
-        reader.eof_reached = true;
-        reader.eof_pos = input.string.len;
+    size_t minimized_dfa_size_bytes = sizeof(DFA) + (sizeof(DFA_STATE)*dfa->n_states) + (256*dfa->n_states*sizeof(int16_t));
+    for (size_t i = 0; i < dfa->n_states; ++i) {
+        if (dfa->states[i].token_correspondance == nullptr) continue;
+        minimized_dfa_size_bytes += dfa->states[i].token_correspondance->capacity*dfa->states[i].token_correspondance->element_size;
     }
 
-    printf("INPUT STRING: \n%s\n\n", (char*)combined_input_strings_newlines);
-    while (get_next_token(&reader, dfa, &token) == 0) {
-        auto token_type = "";
-        const size_t token_line = token.line;
-        const size_t token_column = token.column;
-        switch (token.type) {
-            case STR:
-                token_type = "STRING";
-                break;
-            case INT:
-                token_type = "INT";
-                break;
-            case FLOAT:
-                token_type = "FLOAT";
-                break;
-            case ARITHMETIC_OPS:
-                token_type ="ARITHMETIC_OPERATOR";
-                break;
-            case LOGICAL_OPS:
-                token_type = "LOGICAL_OPERATOR";
-                break;
-            case ID:
-                token_type = "ID";
-                break;
-            case WHITESPACE:
-                token_type = "WHITESPACE";
-                break;
-            case END_TOKEN:
-                token_type = "END";
-                break;
-            case MULTI_LINE_COMMENT:
-                token_type = "MULTI_LINE_COMMENT";
-                break;
-            default:
-                token_type = "WHAT";
-        }
-        printf("TOKEN{type: %s, line_start:%zu, column_start: %zu}\n", token_type, token_line, token_column);
-        if (token.type == END_TOKEN) break;
-    }
-
-    // uint16_t matched_items[n_patterns];
-    // dynamic_array matched = {
-    //     .capacity = n_patterns,
-    //     .length = 0,
-    //     .element_size = sizeof(uint16_t),
-    //     .items = matched_items
-    // };
-
-    // for (int i = 0; i < n_inputs; ++i) {
-    //     dfa_simulate_tokens(dfa, input_strings[i], strlen((char*)input_strings[i]), n_patterns, &matched);
-    //     matched.length = 0;
-    //     if (dfa_simulate_tokens(dfa, input_strings[i], strlen((char*)input_strings[i]), n_patterns, &matched)) {
-    //         printf("Input string \"%s\" matched with:\n", (char*)input_strings[i]);
-    //         for (size_t j = 0; j < matched.length; ++j) {
-    //             switch (((uint16_t*)matched.items)[j]) {
-    //                 case STR:
-    //                     printf("    STRING pattern\n");
-    //                     break;
-    //                 case INT:
-    //                     printf("    INT pattern\n");
-    //                     break;
-    //                 case FLOAT:
-    //                     printf("    FLOAT pattern\n");
-    //                     break;
-    //                 case WHITESPACE:
-    //                     printf("    WHITESPACE pattern\n");
-    //                     break;
-    //                 case ID:
-    //                     printf("    ID pattern\n");
-    //                     break;
-    //                 case ARITHMETIC_OPS:
-    //                     printf("    ARITHMETIC_OPS pattern\n");
-    //                     break;
-    //                 case LOGICAL_OPS:
-    //                     printf("    LOGICAL_OPS pattern\n");
-    //                     break;
-    //                 default:
-    //                     printf("WHAT? value: %d\n\n", ((uint16_t*)matched.items)[j]);
-    //                     break;
-    //             }
-    //         }
-    //     } else {
-    //         printf("No match for input %s\n", (char*)input_strings[i]);
-    //     }
-    //     matched.length = 0;
-    // }
-    // size_t minimized_dfa_size_bytes = sizeof(dfa) + (sizeof(DFA_STATE)*dfa->n_states) + (256*dfa->n_states*sizeof(int16_t));
-    // for (size_t i = 0; i < dfa->n_states; ++i) {
-    //     if (dfa->states[i].token_correspondance == nullptr) continue;
-    //     minimized_dfa_size_bytes += dfa->states[i].token_correspondance->capacity*dfa->states[i].token_correspondance->element_size;
-    // }
-    //
-    // printf("\n\nFINAL MINIMIZED DFA BYTES: %zu\n", minimized_dfa_size_bytes);
-    free_DFA(dfa);
+    printf("\n\nFINAL MINIMIZED DFA BYTES: %zu\n", minimized_dfa_size_bytes);
 }
 
+void re_test_match(const DFA* dfa) {
+    FILE* file = fopen("../test/filetest1", "r");
+    if (!file) {
+        perror("error opening file");
+        exit(1);
+    }
+    const auto input = (InputSource){
+        .type = FILE_INPUT,
+        .file = file
+        };
+
+    parse_text(&input, dfa, token_postprocess);
+    fclose(file);
+}

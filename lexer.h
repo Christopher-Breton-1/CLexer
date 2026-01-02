@@ -9,7 +9,8 @@
 
 #include "automata.h"
 
-#define BUFFER_SIZE 1<<10<<6 // 64kb
+#define BUF_SIZE_KB 64
+#define BUFFER_SIZE 1024 * BUF_SIZE_KB
 
 typedef int TokenType;
 #define ERROR_TOKEN -1
@@ -39,17 +40,16 @@ typedef struct {
     size_t line, column;
 } LexToken;
 
-
 /**
  * @param input InputSource: struct with the necessary information about the input to parse (file or text).
  * @param dfa const DFA*: Product dfa of combining the nfas created by the token regex patterns.
  * @param token_postprocess void*: a token postprocessing function pointer. This function should take in a produced token as input.
  * @return int: 0 for success (no errors) -1 or error code on error. TODO error codes.
  **/
-int parse_text(InputSource input, const DFA* dfa, void*(token_postprocess)(LexToken*));
+int parse_text(const InputSource* input, const DFA* dfa, void(*token_postprocess)(const LexToken*));
 
 typedef struct {
-    InputSource input;
+    const InputSource* input;
     size_t buffer_size;
     char* _current_buffer;
     char* _previous_buffer;
