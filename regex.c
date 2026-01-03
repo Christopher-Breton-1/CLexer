@@ -2,6 +2,8 @@
 // Created by PC on 2025-11-21.
 //
 
+#include "regex.h"
+
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -149,7 +151,12 @@ static size_t bufsize = 0;
 static FILE* savefile = nullptr;
 static const char* token_save_file = "../test/test_tokens";
 
+static FILE* input_file = nullptr;
+static const char* input_file_path = "../test/filetest1";
+static size_t total_tokens = 0;
+
 static void token_postprocess(const LexToken* _token) {
+    ++total_tokens;
     if (buf == nullptr) {
         buf = malloc(1024 * sizeof(LexToken));
         if (!buf) exit(999);
@@ -162,158 +169,221 @@ static void token_postprocess(const LexToken* _token) {
         const size_t n = fwrite(buf, sizeof(LexToken), bufsize, savefile);
         if (n != bufsize) exit (777);
         bufsize = 0;
-        if (_token->type == END_TOKEN) {
-            fclose(savefile);
-        }
     }
-    // static size_t token_count = 0;
-    // token_count++;
-    // if (_token->type == END_TOKEN) {
-    //     printf("%zu tokens generated", token_count);
-    //     token_count = 0;
+    auto token_type = "";
+    const size_t token_line = _token->line;
+    const size_t token_column = _token->column;
+    const size_t lexeme_length = _token->lexeme_end - _token->lexeme_start;
+    if (input_file == nullptr) exit(555);
+    char* lexeme = malloc(lexeme_length+1);
+    if (!lexeme) exit(666);
+    const long pos = ftell(input_file);
+    fseek(input_file, (long)_token->lexeme_start, SEEK_SET);
+    fread(lexeme, 1, lexeme_length, input_file);
+    fseek(input_file, pos, SEEK_SET);
+    lexeme[lexeme_length] = 0x00;
+    switch (_token->type) {
+        case STR:
+            token_type = "STRING";
+            break;
+        case INT:
+            token_type = "INT";
+            break;
+        case FLOAT:
+            token_type = "FLOAT";
+            break;
+        case ARITHMETIC_OPS:
+            token_type ="ARITHMETIC_OPERATOR";
+            break;
+        case LOGICAL_OPS:
+            token_type = "LOGICAL_OPERATOR";
+            break;
+        case ID:
+            token_type = "ID";
+            break;
+        case WHITESPACE:
+            token_type = "WHITESPACE";
+            break;
+        case END_TOKEN:
+            token_type = "END";
+            break;
+        case MULTI_LINE_COMMENT:
+            token_type = "MULTI_LINE_COMMENT";
+            break;
+        default:
+            token_type = "WHAT";
+    }
+    printf("TOKEN{type: %s, lexeme: %s, line_start: %zu, column_start: %zu}\n", token_type, lexeme, token_line+1, token_column+1);
+    if (_token->type == END_TOKEN) {
+        printf("\n\n %zu total tokens generated", total_tokens);
+        total_tokens = 0;
+        fclose(savefile);
+        savefile = nullptr;
+    }
+    free(lexeme);
+}
+
+void re_test_open() {
+    if (savefile == nullptr) savefile = fopen(token_save_file, "rb");
+    if (!savefile) exit(111);
+
+    if (input_file == nullptr) input_file = fopen(input_file_path, "rb");
+    if (!input_file) {
+        fclose(savefile);
+        exit(222);
+    }
+    fseek(input_file, 0, SEEK_END);
+    fseek(input_file, 0, SEEK_SET);
+
+    // long file_size = -1;
+    // uint8_t n_tries = 0;
+    // while (file_size == -1) {
+    fseek(savefile, 0, SEEK_END);
+    const long file_size = ftell(savefile);
+    fseek(savefile, 0, SEEK_SET);
+    //     n_tries++;
+    //     if (n_tries == 255) exit(255);
     // }
-    // auto token_type = "";
-    // const size_t token_line = _token->line;
-    // const size_t token_column = _token->column;
-    // switch (_token->type) {
-    //     case STR:
-    //         token_type = "STRING";
-    //         break;
-    //     case INT:
-    //         token_type = "INT";
-    //         break;
-    //     case FLOAT:
-    //         token_type = "FLOAT";
-    //         break;
-    //     case ARITHMETIC_OPS:
-    //         token_type ="ARITHMETIC_OPERATOR";
-    //         break;
-    //     case LOGICAL_OPS:
-    //         token_type = "LOGICAL_OPERATOR";
-    //         break;
-    //     case ID:
-    //         token_type = "ID";
-    //         break;
-    //     case WHITESPACE:
-    //         token_type = "WHITESPACE";
-    //         break;
-    //     case END_TOKEN:
-    //         token_type = "END";
-    //         break;
-    //     case MULTI_LINE_COMMENT:
-    //         token_type = "MULTI_LINE_COMMENT";
-    //         break;
-    //     default:
-    //         token_type = "WHAT";
-    // }
-    // printf("TOKEN{type: %s, line_start: %zu, column_start: %zu}\n", token_type, token_line+1, token_column+1);
+
+    const size_t n_tokens = file_size / sizeof(LexToken);
+
+    LexToken* tokens = malloc(file_size);
+    if (!tokens) exit(1515);
+
+    const size_t ok = fread(tokens, sizeof(LexToken), n_tokens, savefile);
+    if (ok != n_tokens) exit(333);
+
+    for (size_t n = 0; n < n_tokens; ++n) {
+        token_postprocess(&tokens[n]);
+    }
+
+    free(tokens);
+    // fclose(savefile);
+    // fclose(input_file);
+    // savefile = nullptr;
+    // input_file = nullptr;
 }
 
 void re_test_init(DFA* dfa) {
-    constexpr size_t n_patterns = ENDOFTOKENS-STARTOFTOKENS;
-    const ASCII_CHAR* re_patterns[] = {
-        "('(![']|\\\\')*')|(\"(![\"]|\\\\\")*\")", // str
-        "[0-9]+(_[0-9]+)*", //int
-        "([0-9]+(_[0-9]+)*)*\\.[0-9]+", //float
-        "\\*\\*|[=+\\-/*%]", // arithmetic operators
-        "&&|\\|\\||==|\\!=|[<>!]", // boolean/logical/relational operators
-        "[ \t\r\f\n]+", // whitespace
-        "([_a-zA-Z]+([_a-zA-Z0-9])*)", // ids
-        "/\\*(![*]|\\*![/])*\\*/" // multi-line comments
-        // "/\\*(.)*\\*/" // greedy multi-line comments - not good! Consumes past the end.
-    };
-    constexpr size_t n_inputs = 8;
-    ASCII_CHAR* input_strings[] = {
-        "'this is a valid string'", // should match STR
-        "39_872_928", // should match INT
-        "0.92884927", // should match FLOAT
-        "+", // should match ARITHMETIC_OPS
-        "&&", // should match LOGICAL_OPS
-        " ", // should match WHITESPACE
-        "_this_is_a_valid_id_99", // should match ID
-        "098_8fjajjj3nn-", // should not match anything
-    };
-    ASCII_CHAR* combined_input_strings_valid = "'string token' 09_923_923 0.2387421 + && \n _id99";
-    ASCII_CHAR* combined_input_strings_error = "'string token' 09_923_923 0.2387421 + && \n _id99 219_lfkajh'";
-    ASCII_CHAR* combined_input_strings_newlines = "'s85'09_92\n p p88";
+    // constexpr size_t n_patterns = ENDOFTOKENS-STARTOFTOKENS;
+    // const ASCII_CHAR* re_patterns[] = {
+    //     "('(![']|\\\\')*')|(\"(![\"]|\\\\\")*\")", // str
+    //     "[0-9]+(_[0-9]+)*", //int
+    //     "([0-9]+(_[0-9]+)*)*\\.[0-9]+", //float
+    //     "\\*\\*|[=+\\-/*%]", // arithmetic operators
+    //     "&&|\\|\\||==|\\!=|[<>!]", // boolean/logical/relational operators
+    //     "[ \t\r\f\n]+", // whitespace
+    //     "([_a-zA-Z]+([_a-zA-Z0-9])*)", // ids
+    //     "/\\*(![*]|\\*![/])*\\*/" // multi-line comments
+    //     // "/\\*(.)*\\*/" // greedy multi-line comments - not good! Consumes past the end.
+    // };
+    // constexpr size_t n_inputs = 8;
+    // ASCII_CHAR* input_strings[] = {
+    //     "'this is a valid string'", // should match STR
+    //     "39_872_928", // should match INT
+    //     "0.92884927", // should match FLOAT
+    //     "+", // should match ARITHMETIC_OPS
+    //     "&&", // should match LOGICAL_OPS
+    //     " ", // should match WHITESPACE
+    //     "_this_is_a_valid_id_99", // should match ID
+    //     "098_8fjajjj3nn-", // should not match anything
+    // };
+    // ASCII_CHAR* combined_input_strings_valid = "'string token' 09_923_923 0.2387421 + && \n _id99";
+    // ASCII_CHAR* combined_input_strings_error = "'string token' 09_923_923 0.2387421 + && \n _id99 219_lfkajh'";
+    // ASCII_CHAR* combined_input_strings_newlines = "'s85'09_92\n p p88";
+    //
+    // NFA nfa_array[n_patterns];
+    //
+    // for (size_t i = 0; i < n_patterns; ++i) {
+    //     dynamic_array postfix;
+    //     size_t re_string_size = strlen((char*)re_patterns[i]);
+    //     if (!re_string_size) re_string_size = 1;
+    //     if (!mem_arena_initialized()) init_mem_arena(re_string_size*1024); // kind of arbitrary at the moment
+    //     arena_reset();
+    //
+    //     const int err = parse_re_string((char*)re_patterns[i], &postfix);
+    //     if (err) exit(1);
+    //
+    //     nfa_array[i] = (NFA){};
+    //     if (postfix_to_nfa(&postfix, &nfa_array[i]) != 0) exit(1);
+    //
+    //     NFA_STATE* persistent_states = malloc(sizeof(NFA_STATE)*nfa_array[i].n_states);
+    //     if (!persistent_states) exit(1);
+    //     memcpy(persistent_states, nfa_array[i].states, sizeof(NFA_STATE)*nfa_array[i].n_states);
+    //     nfa_array[i].states = persistent_states;
+    //
+    //     TRANSITION* persistent_transitions = malloc(sizeof(TRANSITION)*nfa_array[i].n_transitions);
+    //     if (!persistent_transitions) exit(1);
+    //     memcpy(persistent_transitions, nfa_array[i].transitions, sizeof(TRANSITION)*nfa_array[i].n_transitions);
+    //     nfa_array[i].transitions = persistent_transitions;
+    //
+    //     NFA_FRAGMENT* persistent_frags = malloc(sizeof(NFA_FRAGMENT)*nfa_array[i].exception_frag_size);
+    //     if (!persistent_frags) exit(1);
+    //     memcpy(persistent_frags, nfa_array[i].exception_fragments, sizeof(NFA_FRAGMENT)*nfa_array[i].exception_frag_size);
+    //     nfa_array[i].exception_fragments = persistent_frags;
+    //
+    //     destroy_arena();
+    // }
+    //
+    // dynamic_array* accept_nfa_correspondance = init_dynamic_array(n_patterns, sizeof(uint16_t));
+    // NFA combined_nfa;
+    // if (combine_nfas_for_tokenization(nfa_array, n_patterns, &combined_nfa, accept_nfa_correspondance) != 0) exit(1);
+    //
+    // if (combined_nfa_to_dfa(&combined_nfa, n_patterns, accept_nfa_correspondance, dfa) != 0) exit(1); // may need to adjust if I hae many nfas
+    //
+    // free(combined_nfa.states);
+    // combined_nfa.states = nullptr;
+    // free(combined_nfa.transitions);
+    // combined_nfa.transitions = nullptr;
+    // free(combined_nfa.exception_fragments);
+    // combined_nfa.exception_fragments = nullptr;
+    // free_array(accept_nfa_correspondance);
+    //
+    // const size_t non_dfa_size_bytes = get_dfa_size(dfa);
 
-    NFA nfa_array[n_patterns];
 
-    for (size_t i = 0; i < n_patterns; ++i) {
-        dynamic_array postfix;
-        size_t re_string_size = strlen((char*)re_patterns[i]);
-        if (!re_string_size) re_string_size = 1;
-        if (!mem_arena_initialized()) init_mem_arena(re_string_size*1024); // kind of arbitrary at the moment
-        arena_reset();
+    // printf("\n\nNON MINIMIZED DFA BYTES: %zu\n", non_dfa_size_bytes);
+    //
+    // if (dfa_minimize(dfa) != 0) exit(1);
+    //
+    // const size_t minimized_dfa_size_bytes = get_dfa_size(dfa);
 
-        const int err = parse_re_string((char*)re_patterns[i], &postfix);
-        if (err) exit(1);
 
-        nfa_array[i] = (NFA){};
-        if (postfix_to_nfa(&postfix, &nfa_array[i]) != 0) exit(1);
+    // printf("\n\nFINAL MINIMIZED DFA BYTES: %zu\n", minimized_dfa_size_bytes);
 
-        NFA_STATE* persistent_states = malloc(sizeof(NFA_STATE)*nfa_array[i].n_states);
-        if (!persistent_states) exit(1);
-        memcpy(persistent_states, nfa_array[i].states, sizeof(NFA_STATE)*nfa_array[i].n_states);
-        nfa_array[i].states = persistent_states;
+    // printf("\nsaving dfa to disk if not already done.");
+    save_dfa_to_disk(dfa, "../test/", "test_dfa_save");
+    // printf("\nfreeing dfa");
 
-        TRANSITION* persistent_transitions = malloc(sizeof(TRANSITION)*nfa_array[i].n_transitions);
-        if (!persistent_transitions) exit(1);
-        memcpy(persistent_transitions, nfa_array[i].transitions, sizeof(TRANSITION)*nfa_array[i].n_transitions);
-        nfa_array[i].transitions = persistent_transitions;
-
-        NFA_FRAGMENT* persistent_frags = malloc(sizeof(NFA_FRAGMENT)*nfa_array[i].exception_frag_size);
-        if (!persistent_frags) exit(1);
-        memcpy(persistent_frags, nfa_array[i].exception_fragments, sizeof(NFA_FRAGMENT)*nfa_array[i].exception_frag_size);
-        nfa_array[i].exception_fragments = persistent_frags;
-
-        destroy_arena();
+    for (size_t i = 0; i < dfa->n_states; i++) {
+        free(dfa->states[i].transitions);
+        free_array(dfa->states[i].token_correspondance);
     }
-
-    dynamic_array* accept_nfa_correspondance = init_dynamic_array(n_patterns, sizeof(uint16_t));
-    NFA combined_nfa;
-    if (combine_nfas_for_tokenization(nfa_array, n_patterns, &combined_nfa, accept_nfa_correspondance) != 0) exit(1);
-
-    if (combined_nfa_to_dfa(&combined_nfa, n_patterns, accept_nfa_correspondance, dfa) != 0) exit(1); // may need to adjust if I hae many nfas
-
-    free(combined_nfa.states);
-    combined_nfa.states = nullptr;
-    free(combined_nfa.transitions);
-    combined_nfa.transitions = nullptr;
-    free(combined_nfa.exception_fragments);
-    combined_nfa.exception_fragments = nullptr;
-    free_array(accept_nfa_correspondance);
-
-    size_t non_dfa_size_bytes = sizeof(DFA) + (sizeof(DFA_STATE)*dfa->n_states) + (256*dfa->n_states*sizeof(int16_t));
-    for (size_t i = 0; i < dfa->n_states; ++i) {
-        if (dfa->states[i].token_correspondance == nullptr) continue;
-        non_dfa_size_bytes += dfa->states[i].token_correspondance->capacity*dfa->states[i].token_correspondance->element_size;
-    }
-
-    printf("\n\nNON MINIMIZED DFA BYTES: %zu\n", non_dfa_size_bytes);
-
-    if (dfa_minimize(dfa) != 0) exit(1);
-
-    size_t minimized_dfa_size_bytes = sizeof(DFA) + (sizeof(DFA_STATE)*dfa->n_states) + (256*dfa->n_states*sizeof(int16_t));
-    for (size_t i = 0; i < dfa->n_states; ++i) {
-        if (dfa->states[i].token_correspondance == nullptr) continue;
-        minimized_dfa_size_bytes += dfa->states[i].token_correspondance->capacity*dfa->states[i].token_correspondance->element_size;
-    }
-
-    printf("\n\nFINAL MINIMIZED DFA BYTES: %zu\n", minimized_dfa_size_bytes);
+    free(dfa->states);
+    //
+    // // printf("\nloading saved dfa\n");
+    DFA* loaded_dfa = load_dfa_from_disk("../test/", "test_dfa_save");
+    // if (loaded_dfa == nullptr) exit(1234);
+    *dfa = *loaded_dfa;
+    const size_t loaded_dfa_size = get_dfa_size(loaded_dfa);
+    free(loaded_dfa);
+    // printf("\nLoaded dfa size in memory: %zu\n\n", loaded_dfa_size);
+    // re_test_match(dfa);
 }
 
 void re_test_match(const DFA* dfa) {
-    FILE* file = fopen("../test/filetest1", "r");
-    if (!file) {
-        perror("error opening file");
-        exit(1);
+    if (input_file == nullptr) {
+        input_file = fopen(input_file_path, "rb");
+        if (!input_file) {
+            perror("error opening file");
+            exit(1);
+        }
     }
     const auto input = (InputSource){
         .type = FILE_INPUT,
-        .file = file
+        .file = input_file
         };
 
     parse_text(&input, dfa, token_postprocess);
-    fclose(file);
+    fclose(input_file);
 }

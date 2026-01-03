@@ -68,8 +68,9 @@ int main(void) {
 
      // exit(0);
     DFA* dfa = init_DFA();
-    re_test_init(dfa);
-    constexpr size_t N = 1;
+    // re_test_init(dfa);
+     // exit(0);
+    constexpr size_t N = 100'000;
      // constexpr size_t N = 800'000'000;
      // constexpr uint64_t N = 48'000'000'000;
 
@@ -77,7 +78,9 @@ int main(void) {
     clock_gettime(CLOCK_MONOTONIC, &start);
 
      for (uint64_t i = 0; i < N; i++) {
-         re_test_match(dfa);
+      re_test_init(dfa);
+         // re_test_match(dfa);
+      // re_test_open();
      }
     free_DFA(dfa);
 

@@ -26,4 +26,5 @@ void re_test_match(const DFA* dfa);
 
 int re_compile_nfa(const char* re_string, NFA* output_nfa);
 bool re_match_compiled_nfa(const NFA* nfa, const ASCII_CHAR* input, const size_t input_size);
+void re_test_open();
 #endif //REGEX_H

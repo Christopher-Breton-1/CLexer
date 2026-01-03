@@ -89,8 +89,8 @@ static inline int load_next_buffer(InputReader* input_reader, const bool init_bu
 // TODO make static? idk
 int get_next_token(InputReader* input_reader, const DFA* dfa, LexToken* out_token) {
     int ret = 0;
-    int16_t current_dfa_state = 0; // Initial state is idx 0 of dfa's STATE* array.
-    int16_t current_accept_state_idx = -1;
+    int32_t current_dfa_state = 0; // Initial state is idx 0 of dfa's STATE* array.
+    int32_t current_accept_state_idx = -1;
     size_t current_accept_state_buffer_pos = 0;
     size_t current_accept_state_next_line_pos = 0;
     size_t current_accept_state_next_col_pos = 0;
