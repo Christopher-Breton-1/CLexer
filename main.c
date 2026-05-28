@@ -70,7 +70,7 @@ int main(void) {
     DFA* dfa = init_DFA();
     // re_test_init(dfa);
      // exit(0);
-    constexpr size_t N = 100'000;
+    constexpr size_t N = 100'0;
      // constexpr size_t N = 800'000'000;
      // constexpr uint64_t N = 48'000'000'000;
 
