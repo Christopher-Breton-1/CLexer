@@ -22,6 +22,7 @@ int parse_re_string(const char* input_string, dynamic_array* parsed_output) {
     parsed_output->capacity = alloc_size*2;
     parsed_output->length = 0;
     parsed_output->element_size = sizeof(ASCII_CHAR);
+    // memset(parsed_output->items, 0, parsed_output->capacity*parsed_output->element_size); // Not necessary with proper bounds checks
 
     parsed.items = arena_alloc(alloc_size*2);
     parsed.length = 0;
@@ -155,16 +156,33 @@ int parse_re_string(const char* input_string, dynamic_array* parsed_output) {
                                 i += utf_8_bytes-1; // -1 becaues i will increment naturally on the next iteration
                                 escape = false;
                             }
+                            op_char = 0x00;
+                            if (i + 1 < input_size) {
+                                lookahead = input_string[i + 1];
+                                utf8_lookahead_bytes = utf8_len_table[lookahead];
+                                op_char_lookahead = OP_CHAR_BASE_MAP[lookahead];
+                            }
                             break;
                         case RE_OP_ESCAPE:
                             escape = true;
                             break;
                         case RE_OP_ANY_EXCEPT:
-                            if (i == input_size-1 || op_char_lookahead != RE_OP_LBRACKET) return -1; //escape must be encapsulated in a char class...
-                            negate_next_class = true;
-                            break;
+                            if (i == input_size-1 || op_char_lookahead != RE_OP_LBRACKET) {
+                                op_char = 0x00;
+                                if (array_push(&current_char, &parsed) != 0) return -1;
+                                break;
+                            } else {
+                                //escape must be encapsulated in a char class...if not then literal char ! is used.
+                                negate_next_class = true;
+                                break;
+                            }
                         default:
-                            if (array_push(&op_char, &parsed) != 0) return -1;
+                            ASCII_CHAR push_char = op_char;
+                            if (op_char == RE_OP_RANGE) {
+                                op_char = 0x00;
+                                push_char = current_char;
+                            }
+                            if (array_push(&push_char, &parsed) != 0) return -1;
                             break;
                     }
                     break;
@@ -189,7 +207,7 @@ int parse_re_string(const char* input_string, dynamic_array* parsed_output) {
         }
         if (i < input_size-1 &&
             (utf_8_bytes > 1 || op_char == 0x00 || op_char == RE_OP_ANY || op_char >= RE_OP_KLEENE_STAR)
-            && (utf8_lookahead_bytes > 1 || op_char_lookahead == RE_OP_ANY || op_char_lookahead == RE_OP_ANY_EXCEPT || op_char_lookahead <= RE_OP_LBRACKET)
+            && (utf8_lookahead_bytes > 1 || op_char_lookahead == RE_OP_ANY || op_char_lookahead == RE_OP_ANY_EXCEPT || op_char_lookahead <= RE_OP_LBRACKET || op_char_lookahead == RE_OP_RANGE)
             ) {
                 array_push(&re_op_concat, &parsed);
 
@@ -198,6 +216,5 @@ int parse_re_string(const char* input_string, dynamic_array* parsed_output) {
         op_char_prev = op_char;
     }
 
-    make_postfix(&parsed, parsed_output);
-    return 0;
+    return make_postfix(&parsed, parsed_output);
 }

@@ -42,8 +42,8 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
     for (size_t i = 0; i < postfix->length; ++i) {
         ASCII_CHAR _current = ((ASCII_CHAR*)postfix->items)[i];
         const uint8_t utf8_len = utf8_len_table[_current];
-        ASCII_CHAR lookahead_1 = i < postfix->length-utf8_len? ((ASCII_CHAR*)postfix->items)[i+utf8_len] : 0x00;
-        ASCII_CHAR lookahead_2 = i < postfix->length-2*utf8_len? ((ASCII_CHAR*)postfix->items)[i+2*utf8_len] : 0x00;
+        ASCII_CHAR lookahead_1 = (i + utf8_len < postfix->length) ? ((ASCII_CHAR*)postfix->items)[i+utf8_len] : 0x00;
+        ASCII_CHAR lookahead_2 = (i + 2*utf8_len < postfix->length) ? ((ASCII_CHAR*)postfix->items)[i+2*utf8_len] : 0x00;
 
         NFA_FRAGMENT f;
 
@@ -151,7 +151,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
 
                     states[_frag.accept].transitions_start = (int32_t)current_transition_idx;
 
-                    for (uint8_t t = 0; t < old_n; t++) {
+                    for (uint16_t t = 0; t < old_n; t++) {
                         transitions[current_transition_idx++] = old_transitions[t];
                     }
 
@@ -204,7 +204,7 @@ int postfix_to_nfa(const dynamic_array* postfix, NFA* output_nfa) {
 
                     states[_frag.accept].transitions_start = (int32_t)current_transition_idx;
 
-                    for (uint8_t t = 0; t < old_n; t++) {
+                    for (uint16_t t = 0; t < old_n; t++) {
                         transitions[current_transition_idx++] = old_transitions[t];
                     }
 
@@ -569,8 +569,51 @@ int combine_nfas_for_tokenization(NFA* nfas, const size_t n_nfas, NFA* combined_
         nfas[i].start_state = 0;
         // Caller responsible for freeing the nfa ptr itself if dynamically allocated.
     }
+
+    accept_nfa_correspondance->length = n_nfas;
     return 0;
 }
+
+// DO NOT USE IF NFA IS ONLY IN MEM ARENA AND HAS NOT BEEN DEEP-COPIED!
+void free_NFA(NFA* nfa) {
+    free(nfa->states);
+    free(nfa->transitions);
+    free(nfa->exception_fragments);
+    nfa->n_states = 0;
+    nfa->n_transitions = 0;
+    nfa->exception_frag_size = 0;
+    nfa->start_state = 0;
+    free(nfa); // TODO should I leave this one up to the caller?
+}
+
+int NFA_deepcopy_into(NFA* src, NFA* dst) {
+    NFA_STATE* nfa_states = malloc(src->n_states * sizeof(NFA_STATE));
+    if (!nfa_states) return -1;
+    TRANSITION* nfa_transitions = malloc(src->n_transitions * sizeof(TRANSITION));
+    if (!nfa_transitions) {
+        free(nfa_states);
+        return -1;
+    }
+    NFA_FRAGMENT* nfa_fragments = malloc(src->exception_frag_size * sizeof(NFA_FRAGMENT));
+    if (!nfa_fragments) {
+        free(nfa_states);
+        free(nfa_transitions);
+        return -1;
+    }
+
+    memcpy(nfa_states, src->states, sizeof(NFA_STATE) * src->n_states);
+    memcpy(nfa_transitions, src->transitions, sizeof(TRANSITION) * src->n_transitions);
+    memcpy(nfa_fragments, src->exception_fragments, sizeof(NFA_FRAGMENT) * src->exception_frag_size);
+
+    *dst = *src;
+    dst->states = nfa_states;
+    dst->transitions = nfa_transitions;
+    dst->exception_fragments = nfa_fragments;
+
+    return 0;
+}
+
+
 
 /*
  * const uint16_t MAX_STATES: the number of states in the NFA -> maximum possible number of states
@@ -601,6 +644,7 @@ int epsilon_closure(const uint16_t MAX_STATES, const NFA_STATE* states, const TR
 
     // Go through the states set and add states to the set that are attainable through an epsilon transition
     for (uint16_t i = 0; i < *n_set_states; ++i) {
+
         const uint16_t current_state_idx = state_set[i];
         assert(current_state_idx < MAX_STATES);
 
@@ -685,6 +729,8 @@ void free_DFA(DFA* dfa) {
     }
     free(dfa->states);
     dfa->states = nullptr;
+    dfa->n_patterns = 0;
+    dfa->n_states = 0;
     free(dfa);
 }
 
@@ -801,11 +847,10 @@ void free_DFA(DFA* dfa) {
             for (size_t nfa_idx = 0; nfa_idx < n_nfas; ++nfa_idx) {
                 if (((uint16_t*)accept_nfa_correspondance->items)[nfa_idx] == ((uint16_t*)states_scratch->items)[i]) {
                     size_t word_idx = nfa_idx >> 6;
-                    uint8_t word_pos = nfa_idx & 63;
-                    ((uint64_t*)initial_dfa_state.token_correspondance->items)[word_idx] |= 1ULL << word_pos;
+                    uint8_t bit_pos = nfa_idx & 63;
+                    ((uint64_t*)initial_dfa_state.token_correspondance->items)[word_idx] |= 1ULL << bit_pos;
                 }
             }
-            break;
         }
     }
     array_push(&initial_dfa_state, dfa_states_array);
@@ -998,14 +1043,14 @@ void free_DFA(DFA* dfa) {
                                     free_array(arrays_buffer);
                                     return -1;
                                 }
-                                memset(new_state.token_correspondance->items, 0, 1*sizeof(uint64_t));
-                                new_state.token_correspondance->length = 1;
+                                memset(new_state.token_correspondance->items, 0, bitset_words*sizeof(uint64_t));
+                                new_state.token_correspondance->length = bitset_words;
                             }
                             for (size_t nfa_idx = 0; nfa_idx < n_nfas; ++nfa_idx) {
                                 if (((uint16_t*)accept_nfa_correspondance->items)[nfa_idx] == ((uint16_t*)states_scratch->items)[a]) {
                                     size_t word_idx = nfa_idx >> 6;
-                                    uint8_t word_pos = nfa_idx & 63;
-                                    ((uint64_t*)new_state.token_correspondance->items)[word_idx] |= 1ULL << word_pos;
+                                    uint8_t bit_pos = nfa_idx & 63;
+                                    ((uint64_t*)new_state.token_correspondance->items)[word_idx] |= 1ULL << bit_pos;
                                 }
                             }
                             // Don't break after the first find in order to be able to identify inputs that match multiple patterns (accepting states that correspond to more than one pattern).
@@ -1047,7 +1092,7 @@ void free_DFA(DFA* dfa) {
     }
     memcpy(tmp_states, dfa_states_array->items, dfa_states_array->length*dfa_states_array->element_size);
 
-
+    output_dfa->n_patterns = n_nfas;
     output_dfa->states = tmp_states;
     output_dfa->n_states = dfa_states_array->length;
 
@@ -1198,7 +1243,7 @@ int dfa_minimize(DFA* dfa) {
                 for (size_t group = next_partitions->start_idx; group != next_partitions->end_idx; group = (group+1)%next_partitions->capacity) {
                     dynamic_array* current_group = ((dynamic_array**)next_partitions->items)[group];
                     // Compare transitions and which groups they lead to
-                    for (uint8_t ch = 0; ch < 256; ++ch) {
+                    for (uint16_t ch = 0; ch < 256; ++ch) {
                         const int32_t group_correspondance_dfa_state = dfa->states[((uint16_t*)current_group->items)[0]].transitions[ch];
                         int32_t group_correspondance_partition = -1;
                         if (group_correspondance_dfa_state != -1) {
@@ -1394,6 +1439,7 @@ int dfa_minimize(DFA* dfa) {
             free(dfa->states[i].transitions);
             free_array(dfa->states[i].token_correspondance); // Could be nullptr. Ok to free nullptr.
         }
+
         // Free old states
         free(dfa->states);
         dfa->n_states = (uint16_t)current_partitions->length; // Assign dfa.n_states to the new number of states
@@ -1451,20 +1497,33 @@ typedef struct l {
     uint8_t major_version;
     uint8_t minor_version;
     uint32_t dfa_size;
+    uint16_t n_patterns;
     uint16_t n_states;
     uint32_t checksum; // not implemented yet
     uint64_t reserved;
 } DFAFileHeader;
 
+bool file_extension_present(const char* filepath) {
+    for (int i = (int)strlen(filepath)-1; i >= 0 ; --i) {
+        if (filepath[i] == '.') {
+            return true;
+        }
+        if (filepath[i] == '/' || filepath[i] == '\\') break;
+    }
+
+    return false;
+}
+
 // filepath should be a null-terminated string.
-int save_dfa_to_disk(const DFA* dfa, const char* filepath, const char* filename) {
+int save_dfa_to_disk(const DFA* dfa, const char* filepath) {
     const auto file_extension = ".dfa";
     // TODO look into checksums
-    DFAFileHeader header = {
+    const DFAFileHeader header = {
         .magic = {(char)0xCB, 'D', 'F', 'A', '\0'},
         .major_version = 0,
         .minor_version = 1,
         .dfa_size = (uint32_t)get_dfa_size(dfa),
+        .n_patterns = dfa->n_patterns,
         .n_states = dfa->n_states,
         .checksum = 0,
         .reserved = 0,
@@ -1472,11 +1531,17 @@ int save_dfa_to_disk(const DFA* dfa, const char* filepath, const char* filename)
 
     DFA_SAVE_TRANSITION transitions[256];
 
-    char* file_dest = malloc(strlen(filepath) + strlen(filename) + strlen(file_extension) + 1);
-    if (!file_dest) return -1;
-    strcpy(file_dest, filepath);
-    strcat(file_dest, filename);
-    strcat(file_dest, file_extension);
+    char* file_dest = nullptr;
+    if (!file_extension_present(filepath)) {
+        file_dest = malloc(strlen(filepath) + strlen(file_extension) + 1);
+        if (!file_dest) return -1;
+        strcpy(file_dest, filepath);
+        strcat(file_dest, file_extension);
+    } else {
+        file_dest = malloc(strlen(filepath) + 1);
+        if (!file_dest) return -1;
+        strcpy(file_dest, filepath);
+    }
 
     FILE* save_file = fopen(file_dest, "wb");
     if (!save_file) {
@@ -1544,9 +1609,17 @@ int save_dfa_to_disk(const DFA* dfa, const char* filepath, const char* filename)
 
         uint16_t* token_correspondance = nullptr;
         size_t token_correspondance_length = 0;
+
         if ((dfa->states[s].token_correspondance != nullptr) && (dfa->states[s].token_correspondance->length > 0)) {
-            const size_t token_correspondance_size_bytes = dfa->states[s].token_correspondance->length*dfa->states[s].token_correspondance->element_size;
-            token_correspondance = malloc(token_correspondance_size_bytes);
+            size_t max_tokens = 0;
+            for (size_t bitset_word = 0; bitset_word < dfa->states[s].token_correspondance->length; ++bitset_word) {
+                for (uint8_t bit = 0; bit < 64; ++bit) {
+                    if (((uint64_t*)dfa->states[s].token_correspondance->items)[bitset_word] & (1ULL << bit)) {
+                        ++max_tokens;
+                    }
+                }
+            }
+            token_correspondance = malloc(max_tokens*sizeof(uint16_t));
             if (!token_correspondance) {
                 fclose(save_file);
                 free(file_dest);
@@ -1575,15 +1648,26 @@ int save_dfa_to_disk(const DFA* dfa, const char* filepath, const char* filename)
     return 0;
 } //save minimized dfa to disk (any dfa really this function can't tell if a dfa is minimized or not).
 
-DFA* load_dfa_from_disk(const char* filepath, const char* filename) {
+DFA* load_dfa_from_disk(const char* filepath) {
     const char* file_extension = ".dfa";
-    char* file_dest = malloc(strlen(filepath) + strlen(filename) + strlen(file_extension) + 1);
-    strcpy(file_dest, filepath);
-    strcat(file_dest, filename);
-    strcat(file_dest, file_extension);
+
+    char* file_dest;
+    if (!file_extension_present(filepath)) {
+        file_dest = malloc(strlen(filepath) + strlen(file_extension) + 1);
+        if (!file_dest) return nullptr;
+        strcpy(file_dest, filepath);
+        strcat(file_dest, file_extension);
+    } else {
+        file_dest = malloc(strlen(filepath) + 1);
+        if (!file_dest) return nullptr;
+        strcpy(file_dest, filepath);
+    }
 
     FILE* dfa_file = fopen(file_dest, "rb");
-    if (!dfa_file) return nullptr; // could not open file. TODO better error handling and messaging
+    if (!dfa_file) {
+        free(file_dest);
+        return nullptr; // could not open file. TODO better error handling and messaging
+        }
 
     DFAFileHeader header;
     fread(&header, sizeof(DFAFileHeader), 1, dfa_file);
@@ -1641,7 +1725,7 @@ DFA* load_dfa_from_disk(const char* filepath, const char* filename) {
 
         if (n_correspondance_tokens > 0) {
             const uint16_t max_token_index = saved_token_correspondance[n_correspondance_tokens - 1];
-            const size_t correspondance_bitset_words = (max_token_index + 63) >> 6;
+            const size_t correspondance_bitset_words = (max_token_index >> 6) + 1;
             loaded_token_correspondance = init_dynamic_array(correspondance_bitset_words, sizeof(uint64_t));
             if (!loaded_token_correspondance) {
                 free_DFA(dfa);
@@ -1659,6 +1743,7 @@ DFA* load_dfa_from_disk(const char* filepath, const char* filename) {
                 const uint8_t bit = saved_token_correspondance[token] & 63;
                 ((uint64_t*)loaded_token_correspondance->items)[word] |= (1ULL << bit);
             }
+            loaded_token_correspondance->length = correspondance_bitset_words;
         }
 
         dfa_states[s] = (DFA_STATE){
@@ -1669,6 +1754,7 @@ DFA* load_dfa_from_disk(const char* filepath, const char* filename) {
         free(saved_token_correspondance);
     }
 
+    dfa->n_patterns = header.n_patterns;
     dfa->n_states = header.n_states;
     dfa->states = dfa_states;
 
@@ -1695,7 +1781,7 @@ bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input, const size_t input_si
             goto ABORT_NFA_SIMULATE;
         }
         for (uint16_t j = 0; j < states_set_idx; ++j) {
-            for (uint8_t k = 0; k < nfa->states[current_states[j]].n_transitions; ++k) {
+            for (uint16_t k = 0; k < nfa->states[current_states[j]].n_transitions; ++k) {
                 if (nfa_match(nfa, &nfa->transitions[nfa->states[current_states[j]].transitions_start+k], &input[char_idx]))
                     next_states[next_idx++] = nfa->transitions[nfa->states[current_states[j]].transitions_start+k].next;
             }
@@ -1742,7 +1828,7 @@ bool dfa_simulate(const DFA* dfa, const ASCII_CHAR* input, const size_t input_si
     return false;
 }
 
-bool dfa_simulate_tokens(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size, const size_t n_patterns, dynamic_array* matched) {
+bool dfa_simulate_tokens(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size, dynamic_array* matched) {
     // Change this if using bytes and not chars in order to be able to include the null byte
     int32_t current_state = 0;
 
@@ -1755,11 +1841,13 @@ bool dfa_simulate_tokens(const DFA* dfa, const ASCII_CHAR* input, const size_t i
     if (dfa->states[current_state].token_correspondance != nullptr) {
         // Go through the matched bitset
         for (size_t w = 0; w < dfa->states[current_state].token_correspondance->length; ++w) {
-            const uint16_t n_max_loop = n_patterns > 64? 64 : n_patterns;
+            dynamic_array* test = dfa->states[current_state].token_correspondance;
+            size_t start_idx = w * 64;
+            const size_t bits_to_check = (dfa->n_patterns > start_idx + 64) ? 64 : (dfa->n_patterns - start_idx);
             // check for set bits, add corresponding indices to matched array
-            for (uint16_t bit = 0; bit < n_max_loop; ++ bit) {
+            for (uint16_t bit = 0; bit < bits_to_check; ++ bit) {
                 if ((1ULL<<bit) & ((uint64_t*)dfa->states[current_state].token_correspondance->items)[w]) {
-                    uint16_t token_idx = w * 64 + bit;
+                    uint16_t token_idx = start_idx + bit;
                     array_push(&token_idx, matched);
                 }
             }

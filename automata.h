@@ -31,7 +31,7 @@ typedef struct{
 } TRANSITION;
 
 typedef struct STATE {
-    uint8_t n_transitions;
+    uint16_t n_transitions;
     uint16_t transitions_start; //index of the start transition n the state array
     bool accepting;
 } NFA_STATE;
@@ -57,6 +57,7 @@ typedef struct {
 } NFA;
 
 typedef struct {
+    uint16_t n_patterns;
     uint16_t n_states;
     DFA_STATE* states;
 } DFA;
@@ -69,18 +70,20 @@ DFA* init_DFA();
 void free_DFA(DFA* dfa);
 
 int combine_nfas_for_tokenization(NFA* nfas, size_t n_nfas, NFA* combined_nfa, dynamic_array* accept_nfa_correspondance);
+void free_NFA(NFA* nfa);
+int NFA_deepcopy_into(NFA* src, NFA* dest);
 
 int single_nfa_to_dfa(const NFA* nfa, DFA* output_dfa);
 int combined_nfa_to_dfa(const NFA* combined_nfa, size_t n_nfas, dynamic_array* accept_nfa_correspondance, DFA* output_dfa); // powerset
 int dfa_minimize(DFA* dfa);
 size_t get_dfa_size(const DFA* dfa);
 
-int save_dfa_to_disk(const DFA* dfa, const char* filepath, const char* filename); //save minimized dfa to disk
-DFA* load_dfa_from_disk(const char* filepath, const char* filename); //load minimized dfa from disk
+int save_dfa_to_disk(const DFA* dfa, const char* filepath); //save minimized dfa to disk
+DFA* load_dfa_from_disk(const char* filepath); //load minimized dfa from disk
 
 bool nfa_simulate(const NFA* nfa, const ASCII_CHAR* input, const size_t input_size);
 
 bool dfa_simulate(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size);
-bool dfa_simulate_tokens(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size, size_t n_patterns, dynamic_array* matched);
+bool dfa_simulate_tokens(const DFA* dfa, const ASCII_CHAR* input, const size_t input_size, dynamic_array* matched);
 
 #endif //automata_H
